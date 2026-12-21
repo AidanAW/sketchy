@@ -3,7 +3,7 @@
 'use strict';
 const INKS = window.SK_INKS, RED = window.SK_RED, INK_NAMES = Object.keys(INKS);
 const TOKENS = 5;
-const DEF = { rounds: 8, draw: 75, discuss: 180, pick: 3, frame: 10, nobody: false, skMult: 1 };
+const DEF = { rounds: 8, draw: 75, discuss: 180, pick: 10, frame: 10, nobody: false, skMult: 1 };
 const WARMUPS = ['Give the bandit a disguise', 'Give the bandit a hat', 'Give the bandit a pet', 'Give the bandit a getaway vehicle', 'Give the bandit a moustache', 'Draw the bandit\'s loot', 'Give the bandit a hairdo', 'Put the bandit somewhere sunny'];
 const PHASES_ROUND = ['draw', 'frame', 'discuss', 'lockin', 'reveal', 'score'];
 
@@ -341,7 +341,7 @@ function renderLobby() {
   <p class="small mute" style="margin:0">Your pen, your tokens and your name colour all game.</p></div>
   <div class="card col"><h2 style="font-size:22px">At the table (${pl.length})</h2><div class="who">${pl.map(p => `<span style="border-color:${inkOf(p.uid)}">${avatar(p.uid, 18)}${esc(p.name)}${p.uid === game.host ? ' · host' : ''}${p.bot ? ' · bot' : ''}${!p.bot && p.online === false ? ' · away' : ''}</span>`).join('')}</div></div>
   <div class="card col small"><div class="row" style="justify-content:space-between"><h2 style="font-size:22px">Settings</h2>${host ? '<button class="chip" data-act="settings">Edit</button>' : ''}</div>
-  <div>Rounds ${s.rounds > 0 ? s.rounds : 'endless'} · Drawing ${secs(s.draw)} · Discussion ${secs(s.discuss)}</div><div>Framing ${s.pick}s + ${s.frame}s · ${TOKENS} tokens · "Maybe nobody" ${s.nobody || pl.length === 2 ? 'on' : 'off'} · Sketchy ×${s.skMult}</div></div>
+  <div>Rounds ${s.rounds > 0 ? s.rounds : 'endless'} · Drawing ${secs(s.draw)} · Discussion ${secs(s.discuss)}</div><div>Framing ${s.pick + s.frame}s · ${TOKENS} tokens · "Maybe nobody" ${s.nobody || pl.length === 2 ? 'on' : 'off'} · Sketchy ×${s.skMult}</div></div>
   ${host ? `<div class="row"><button class="ghost" data-act="bot">+ Add a bot (testing)</button></div><button class="btn" data-act="next" ${pl.length < 2 ? 'disabled' : ''}>Start game</button>` : '<div class="card">Waiting for the host to start…</div>'}
   ${howTo()}`;
 }
@@ -376,14 +376,14 @@ function renderFrame() {
     if (!skPick) {
       $('#app').innerHTML = `<div class="row" style="justify-content:space-between"><span class="pill" style="background:var(--red)">Framing</span><span class="timer" id="timer">–</span></div>
       <div class="card row" style="flex-wrap:nowrap;border:2px solid var(--red)">${window.skFig('Sketchy', 50)}<div class="col" style="gap:2px"><div class="mk" style="font-size:26px;color:var(--red);line-height:1">You're Sketchy!</div><b>Don't react. Keep a straight face.</b><div class="small">Everyone else drew: ${esc(prompt.reveal.real)}</div><div class="small">You drew: ${esc(prompt.reveal.mine)}</div></div></div>
-      <div>1. Pick someone else to Doodle (${S().pick} s)</div>
+      <div>1. Pick someone else to Doodle (up to ${S().pick} s). The quicker you pick, the longer you get to draw.</div>
       <div class="gal">${others.map(u => `<button class="pol" data-pick="${esc(u)}"><canvas data-th="${esc(u)}" width="240" height="320"></canvas><div style="color:${inkOf(u)};font-size:16px">${esc(nm(u))}</div></button>`).join('')}</div>`;
       paintAll();
     } else {
       const t = skPick; frameStrokes = decode(frame && frame.target === t ? frame.s : '');
       $('#app').innerHTML = `<div class="row" style="justify-content:space-between"><span class="pill" style="background:var(--red)">Framing</span><span class="timer" id="timer">–</span></div>
       <div class="small">Everyone else drew: <b>${esc(prompt.reveal.real)}</b></div>
-      <div>2. Add lines to ${nameTag(t, 20)}'s drawing · add only, no eraser</div>
+      <div>2. Add lines to ${nameTag(t, 20)}'s drawing until the timer ends · add only, no eraser</div>
       <canvas id="framepad" class="pad" width="600" height="800" aria-label="${esc(nm(t))}'s drawing"></canvas>
       <p class="small mute" style="margin:0;text-align:center">${esc(nm(t))} won't see these lines until the reveal.</p>`;
       const cv = $('#framepad');
@@ -555,8 +555,8 @@ function settingsModal() {
   <label class="col small">Rounds (0 = endless)<input type="number" id="s_rounds" min="0" max="50" value="${s.rounds}"></label>
   <label class="col small">Drawing time (seconds)<input type="number" id="s_draw" min="15" max="600" value="${s.draw}"></label>
   <label class="col small">Discussion time (seconds)<input type="number" id="s_discuss" min="15" max="1200" value="${s.discuss}"></label>
-  <label class="col small">Framing: seconds to pick a victim<input type="number" id="s_pick" min="2" max="30" value="${s.pick}"></label>
-  <label class="col small">Framing: seconds to doodle<input type="number" id="s_frame" min="5" max="60" value="${s.frame}"></label>
+  <label class="col small">Framing: most seconds Sketchy gets to pick a victim<input type="number" id="s_pick" min="2" max="30" value="${s.pick}"></label>
+  <label class="col small">Framing: seconds to doodle (plus any unused picking time)<input type="number" id="s_frame" min="5" max="60" value="${s.frame}"></label>
   <label class="col small">Sketchy suspicion multiplier<input type="number" id="s_skMult" min="0.5" max="4" step="0.5" value="${s.skMult}"></label>
   <label class="row small"><input type="checkbox" id="s_nobody" ${s.nobody ? 'checked' : ''} style="width:22px;height:22px"> "Maybe nobody is Sketchy" (always on with 2 players)</label>
   <button class="btn" data-act="savesettings">Save</button>
