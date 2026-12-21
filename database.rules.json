@@ -1,0 +1,71 @@
+{
+  "rules": {
+    "games": {
+      "$code": {
+        ".read": true,
+        ".write": "auth != null && (!data.exists() || data.child('host').val() === auth.uid)"
+      }
+    },
+    "players": {
+      "$code": {
+        ".read": true,
+        "$uid": {
+          ".write": "auth != null && (auth.uid === $uid || root.child('games').child($code).child('host').val() === auth.uid)"
+        }
+      }
+    },
+    "prompts": {
+      "$code": {
+        "$round": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && root.child('games').child($code).child('host').val() === auth.uid"
+          }
+        }
+      }
+    },
+    "secrets": {
+      "$code": {
+        ".read": "auth != null && root.child('games').child($code).child('host').val() === auth.uid",
+        ".write": "auth != null && (root.child('games').child($code).child('host').val() === auth.uid || newData.child('host').val() === auth.uid)"
+      }
+    },
+    "drawings": {
+      "$code": {
+        ".read": "auth != null",
+        "$round": {
+          "$uid": {
+            ".write": "auth != null && (auth.uid === $uid || root.child('games').child($code).child('host').val() === auth.uid)"
+          }
+        }
+      }
+    },
+    "frames": {
+      "$code": {
+        ".read": "auth != null",
+        "$round": { ".write": "auth != null" }
+      }
+    },
+    "bets": {
+      "$code": {
+        "$round": {
+          "$uid": {
+            ".read": "auth != null && (auth.uid === $uid || root.child('games').child($code).child('phase').val() === 'reveal' || root.child('games').child($code).child('phase').val() === 'score' || root.child('games').child($code).child('phase').val() === 'end')",
+            ".write": "auth != null && (auth.uid === $uid || root.child('games').child($code).child('host').val() === auth.uid)"
+          }
+        }
+      }
+    },
+    "warmups": {
+      "$code": {
+        ".read": "auth != null",
+        "$round": {
+          "$uid": { ".write": "auth != null && auth.uid === $uid" }
+        }
+      }
+    },
+    "notes":   { ".read": true, "$id": { ".write": "auth != null && !data.exists()" } },
+    "ratings": { ".read": true, "$id": { ".write": "auth != null" } },
+    "archive": { ".read": true, "$id": { ".write": "auth != null" } }
+  }
+}
