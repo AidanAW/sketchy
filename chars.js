@@ -91,13 +91,13 @@ window.SK_CHARS = [
 "id": "witch",
 "name": "Witch",
 "ink": "Moss",
-"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M45 42 Q51 44.5 56 40\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><path d=\"M36.6 28 Q33.5 42 37 53 L41 51 Q38.6 41 39.8 29 Z\" fill=\"{c}\"/><path d=\"M 63.4 28 Q 66.5 42 63 53 L 59 51 Q 61.4 41 60.2 29 Z\" fill=\"{c}\"/><ellipse cx=\"50\" cy=\"24\" rx=\"22\" ry=\"3.6\" fill=\"{c}\"/><path d=\"M38.5 24 Q44 14 47 5 Q50 -1 58 5 Q53 6.5 55 13 Q57 19 61.5 24 Z\" fill=\"{c}\"/>"
+"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M45 42 Q51 44.5 56 40\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><path d=\"M38.5 24.5 C33.6 27.5 33 36 34 44 C34.6 49 35.4 52.2 36.8 54.2 L41.4 52.6 C39.6 47 39.2 40 40 34.5 C40.5 30.5 41.8 27.6 43.6 26 Z\" fill=\"{c}\"/><path d=\"M 61.5 24.5 C 66.4 27.5 67 36 66 44 C 65.4 49 64.6 52.2 63.2 54.2 L 58.6 52.6 C 60.4 47 60.8 40 60 34.5 C 59.5 30.5 58.2 27.6 56.4 26 Z\" fill=\"{c}\"/><ellipse cx=\"50\" cy=\"24\" rx=\"22\" ry=\"3.6\" fill=\"{c}\"/><path d=\"M38.5 24 Q44 14 47 5 Q50 -1 58 5 Q53 6.5 55 13 Q57 19 61.5 24 Z\" fill=\"{c}\"/>"
 },
 {
 "id": "sunhat",
 "name": "Sunhat",
 "ink": "Ochre",
-"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M44.5 40.5 Q50 45.5 55.5 40.5\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><path d=\"M36.6 28 Q33.5 42 37 53 L41 51 Q38.6 41 39.8 29 Z\" fill=\"{c}\"/><path d=\"M 63.4 28 Q 66.5 42 63 53 L 59 51 Q 61.4 41 60.2 29 Z\" fill=\"{c}\"/><path d=\"M39.5 24 Q39.5 12 50 12 Q60.5 12 60.5 24 Z\" fill=\"{c}\"/><ellipse cx=\"50\" cy=\"24.5\" rx=\"25\" ry=\"4.2\" fill=\"{c}\"/><rect x=\"39.5\" y=\"19.4\" width=\"21\" height=\"2.6\" fill=\"#FBF8F0\"/>"
+"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M44.5 40.5 Q50 45.5 55.5 40.5\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><path d=\"M38.5 24.5 C33.6 27.5 33 36 34 44 C34.6 49 35.4 52.2 36.8 54.2 L41.4 52.6 C39.6 47 39.2 40 40 34.5 C40.5 30.5 41.8 27.6 43.6 26 Z\" fill=\"{c}\"/><path d=\"M 61.5 24.5 C 66.4 27.5 67 36 66 44 C 65.4 49 64.6 52.2 63.2 54.2 L 58.6 52.6 C 60.4 47 60.8 40 60 34.5 C 59.5 30.5 58.2 27.6 56.4 26 Z\" fill=\"{c}\"/><path d=\"M39.5 24 Q39.5 12 50 12 Q60.5 12 60.5 24 Z\" fill=\"{c}\"/><ellipse cx=\"50\" cy=\"24.5\" rx=\"25\" ry=\"4.2\" fill=\"{c}\"/><rect x=\"39.5\" y=\"19.4\" width=\"21\" height=\"2.6\" fill=\"#FBF8F0\"/>"
 }
 ];
 window.SK_BANDIT = "<rect x=\"33\" y=\"28\" width=\"34\" height=\"9\" rx=\"3\" fill=\"#C62828\"/><circle cx=\"44.5\" cy=\"32.5\" r=\"2\" fill=\"#FFFDF6\"/><circle cx=\"55.5\" cy=\"32.5\" r=\"2\" fill=\"#FFFDF6\"/><path d=\"M44 41.5 Q50 44 57 40\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/>";
