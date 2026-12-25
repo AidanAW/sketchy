@@ -3,7 +3,7 @@
 'use strict';
 const INKS = window.SK_INKS, RED = window.SK_RED, INK_NAMES = Object.keys(INKS);
 const TOKENS = 5;
-const DEF = { rounds: 8, draw: 75, discuss: 180, pick: 10, frame: 10, nobody: false, skMult: 1 };
+const DEF = { rounds: 8, draw: 75, discuss: 180, pick: 10, frame: 15, erase: 2, nobody: false, skMult: 1 };
 const WARMUPS = ['Give the bandit a disguise', 'Give the bandit a hat', 'Give the bandit a pet', 'Give the bandit a getaway vehicle', 'Give the bandit a moustache', 'Draw the bandit\'s loot', 'Give the bandit a hairdo', 'Put the bandit somewhere sunny'];
 const PHASES_ROUND = ['draw', 'frame', 'discuss', 'lockin', 'reveal', 'score'];
 
@@ -28,7 +28,7 @@ let game = null, players = {}, prompt = null, drawings = {}, frame = null, warmT
 let listeners = [], roundListeners = [], roundKey = '';
 let screenKey = '';
 let strokes = [], tokens = {}, betRound = -1, ratingSel = {};
-let skPick = null, frameStrokes = [];
+let skPick = null, skSel = null, frameStrokes = [], eraseLeft = 0, eraseRound = 0;
 let hostBusy = false;
 
 const isHost = () => game && game.host === me;
@@ -73,7 +73,7 @@ function attachRound() {
   const k = code + ':' + (game.round || 0);
   if (k === roundKey) return;
   roundKey = k; detach(roundListeners);
-  prompt = null; drawings = {}; frame = null; skPick = null; frameStrokes = [];
+  prompt = null; drawings = {}; frame = null; skPick = null; skSel = null; frameStrokes = [];
   const r = game.round || 0; if (!r) return;
   on(roundListeners, `prompts/${code}/${r}/${me}`, v => { prompt = v; render(); });
   on(roundListeners, `drawings/${code}/${r}`, v => { drawings = v || {}; paintAll(); });
@@ -133,7 +133,7 @@ async function startFrame() {
       const t = others[Math.floor(Math.random() * others.length)];
       db.ref(`frames/${code}/${r}`).set({ target: t, s: botDrawing(1) });
     } else {
-      db.ref(`prompts/${code}/${r}/${sec.sk}/reveal`).set({ real: sec.base.join(''), mine: sec.vari.join('') });
+      db.ref(`prompts/${code}/${r}/${sec.sk}/reveal`).set({ real: sec.base.join(''), mine: sec.vari.join(''), realParts: sec.base, mineParts: sec.vari, swap: sec.swap });
     }
   }
 }
@@ -194,8 +194,9 @@ const allLocked = () => live().length > 0 && live().every(u => players[u] && pla
 function tick() {
   if (game && game.deadline) {
     const el = $('#timer');
-    if (el) { const s = Math.max(0, Math.ceil((game.deadline - now()) / 1000)); el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); el.classList.toggle('low', s <= 10); }
-    if (game.phase === 'frame' && prompt && prompt.reveal && !skPick && game.pickEnd && now() > game.pickEnd) { const o = ps().filter(u => u !== me); skPick = o[Math.floor(Math.random() * o.length)]; db.ref(`frames/${code}/${game.round}`).set({ target: skPick, s: '' }); screenKey = ''; render(); }
+    if (el) { const end = el.dataset.until === 'pick' ? game.pickEnd : game.deadline; const s = Math.max(0, Math.ceil((end - now()) / 1000)); el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); el.classList.toggle('low', s <= (el.dataset.until === 'pick' ? 3 : 10)); }
+    const ex = $('#extra'); if (ex && game.pickEnd) ex.textContent = S().frame + Math.max(0, Math.ceil((game.pickEnd - now()) / 1000));
+    if (game.phase === 'frame' && prompt && prompt.reveal && !skPick && game.pickEnd && now() > game.pickEnd) { const o = ps().filter(u => u !== me); confirmPick(skSel && o.includes(skSel) ? skSel : o[Math.floor(Math.random() * o.length)]); }
   }
   if (!isHost() || hostBusy || !game) return;
   const t = now(), ph = game.phase;
@@ -234,7 +235,7 @@ function drawStrokes(ctx, arr, scale, color) {
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   arr.forEach(s => {
     ctx.globalCompositeOperation = s.c === 1 ? 'destination-out' : 'source-over';
-    ctx.strokeStyle = color; ctx.lineWidth = (s.c === 1 ? 30 : 6) * scale; ctx.beginPath();
+    ctx.strokeStyle = color; ctx.lineWidth = (s.c ? 30 : 6) * scale; ctx.beginPath();
     for (let i = 0; i < s.pts.length; i += 2) { const x = s.pts[i] * scale, y = s.pts[i + 1] * scale; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
     if (s.pts.length === 2) ctx.lineTo(s.pts[0] * scale + .1, s.pts[1] * scale);
     ctx.stroke();
@@ -255,10 +256,12 @@ function paint(cv, layers, guide) {
   });
 }
 function layersFor(u, redFrame) {
-  const L = [[decode(drawings[u]), inkOf(u)]];
-  const fr = frame;
-  if (fr && fr.target === u) L.push([decode(fr.s).filter(s => s.c === 0), redFrame ? RED : inkOf(u)]);
-  return L;
+  const mine = decode(drawings[u]); const fr = frame;
+  if (!fr || fr.target !== u) return [[mine, inkOf(u)]];
+  const fs = decode(fr.s);
+  if (!redFrame) return [[mine.concat(fs), inkOf(u)]];
+  const er = fs.filter(x => x.c === 1);
+  return [[mine.concat(er), inkOf(u)], [er.map(x => ({ c: 2, pts: x.pts })), 'rgba(198,40,40,.16)'], [fs, RED]];
 }
 function paintAll() {
   document.querySelectorAll('canvas[data-th]').forEach(cv => paint(cv, layersFor(cv.dataset.th, cv.dataset.red === '1')));
@@ -270,9 +273,10 @@ function setupPad(cv, getLayers, onStroke, opts) {
   const redraw = () => paint(cv, getLayers(curS), opts.guide);
   ['touchstart', 'touchmove', 'contextmenu', 'selectstart'].forEach(ev => cv.addEventListener(ev, e => e.preventDefault(), { passive: false }));
   const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 600, (e.clientY - r.top) / r.height * 800]; };
-  cv.addEventListener('pointerdown', e => { e.preventDefault(); if (opts.locked && opts.locked()) return; cv.setPointerCapture(e.pointerId); const [x, y] = pos(e); curS = { c: opts.eraser ? opts.eraser() : 0, pts: [x, y] }; redraw(); });
-  cv.addEventListener('pointermove', e => { if (!curS) return; const [x, y] = pos(e); const n = curS.pts.length; if (Math.hypot(x - curS.pts[n - 2], y - curS.pts[n - 1]) < 3) return; curS.pts.push(x, y); redraw(); });
-  const end = () => { if (!curS) return; const s = curS; curS = null; onStroke(s); redraw(); };
+  let t0 = 0; const spent = () => curS && curS.c === 1 && opts.budget ? Date.now() - t0 : 0;
+  cv.addEventListener('pointerdown', e => { e.preventDefault(); if (opts.locked && opts.locked()) return; cv.setPointerCapture(e.pointerId); const [x, y] = pos(e); curS = { c: opts.eraser ? opts.eraser() : 0, pts: [x, y] }; t0 = Date.now(); redraw(); });
+  cv.addEventListener('pointermove', e => { if (!curS) return; const [x, y] = pos(e); const n = curS.pts.length; if (Math.hypot(x - curS.pts[n - 2], y - curS.pts[n - 1]) < 3) return; curS.pts.push(x, y); redraw(); if (opts.budget) { opts.budget(spent(), false); if (spent() >= opts.budget(0, null)) end(); } });
+  const end = () => { if (!curS) return; const used = spent(); const s = curS; curS = null; if (opts.budget && used) opts.budget(used, true); onStroke(s); redraw(); };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   cv._redraw = redraw; redraw();
 }
@@ -286,7 +290,7 @@ function topBar(label) {
   <button class="chip" data-act="note">✎ Note</button>${isHost() ? '<button class="chip" data-act="settings">Host</button>' : ''}<button class="chip" data-act="leave">Leave</button>
   <button class="pill" data-act="scores">Scores · ${Math.round(tot)} ▾</button></div></div>`;
 }
-function timerBox(extra) { return `<div class="row" style="justify-content:center"><span class="timer" id="timer">–</span>${isHost() ? `<button class="chip" data-act="add30">+30s</button>${extra || ''}` : ''}</div>`; }
+function timerBox(extra, label) { return `<div class="tbar"><span class="row" style="gap:6px">${label || ''}${isHost() ? `<button class="chip" data-act="add30">+30s</button>${extra || ''}` : ''}</span><span class="timer" id="timer">–</span></div>`; }
 function render() {
   if (!me) return;
   if (!game) { screenKey = 'home'; setBody(false); renderHome(); return; }
@@ -299,6 +303,7 @@ function render() {
   if (ph === 'lobby' || ph === 'end') key += ':' + JSON.stringify(roster().map(p => [p.uid, p.name, p.ink, p.online])) + JSON.stringify(game.settings || {}) + game.host;
   if (PHASES_ROUND.includes(ph) && !inRound) { key = 'wait:' + ph + game.round; if (key !== screenKey) { screenKey = key; renderWait(); } return; }
   if (key === screenKey) { patch(); return; }
+  if (screenKey.split(':')[0] !== key.split(':')[0] || screenKey.split(':')[1] !== key.split(':')[1]) window.scrollTo(0, 0);
   screenKey = key;
   ({ lobby: renderLobby, draw: renderDraw, frame: renderFrame, discuss: renderBet, lockin: renderBet, reveal: renderReveal, score: renderScore, end: renderEnd }[ph] || renderLobby)();
   patch();
@@ -341,7 +346,7 @@ function renderLobby() {
   <p class="small mute" style="margin:0">Your pen, your tokens and your name colour all game.</p></div>
   <div class="card col"><h2 style="font-size:22px">At the table (${pl.length})</h2><div class="who">${pl.map(p => `<span style="border-color:${inkOf(p.uid)}">${avatar(p.uid, 18)}${esc(p.name)}${p.uid === game.host ? ' · host' : ''}${p.bot ? ' · bot' : ''}${!p.bot && p.online === false ? ' · away' : ''}</span>`).join('')}</div></div>
   <div class="card col small"><div class="row" style="justify-content:space-between"><h2 style="font-size:22px">Settings</h2>${host ? '<button class="chip" data-act="settings">Edit</button>' : ''}</div>
-  <div>Rounds ${s.rounds > 0 ? s.rounds : 'endless'} · Drawing ${secs(s.draw)} · Discussion ${secs(s.discuss)}</div><div>Framing ${s.pick + s.frame}s · ${TOKENS} tokens · "Maybe nobody" ${s.nobody || pl.length === 2 ? 'on' : 'off'} · Sketchy ×${s.skMult}</div></div>
+  <div>Rounds ${s.rounds > 0 ? s.rounds : 'endless'} · Drawing ${secs(s.draw)} · Discussion ${secs(s.discuss)}</div><div>Framing ${s.pick + s.frame}s${s.erase ? ' (' + s.erase + 's eraser)' : ''} · ${TOKENS} tokens · "Maybe nobody" ${s.nobody || pl.length === 2 ? 'on' : 'off'} · Sketchy ×${s.skMult}</div></div>
   ${host ? `<div class="row"><button class="ghost" data-act="bot">+ Add a bot (testing)</button></div><button class="btn" data-act="next" ${pl.length < 2 ? 'disabled' : ''}>Start game</button>` : '<div class="card">Waiting for the host to start…</div>'}
   ${howTo()}`;
 }
@@ -351,12 +356,12 @@ function renderDraw() {
   setBody(false); document.body.classList.add('drawing');
   strokes = decode(drawings[me] || '');
   let eraser = false;
-  $('#app').innerHTML = topBar(rlabel()) + timerBox('<button class="chip" data-act="next">End drawing</button>') + `
+  $('#app').innerHTML = topBar(rlabel()) + timerBox('<button class="chip" data-act="next">End drawing</button>', '<span class="small mute">Time left</span>') + `
   <div class="card" style="transform:rotate(-1deg)"><div class="mute small">Your scene · draw it</div><div style="font-size:25px;line-height:1.15">${esc(prompt ? prompt.text : '…')}</div></div>
   <canvas id="pad" class="pad" width="600" height="800" aria-label="Drawing area"></canvas>
   <div class="tools"><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="ico on" data-tool="pen" aria-label="Pen"><span style="width:26px;height:26px;border-radius:13px;background:${inkOf(me)}"></span></button>
   <button class="ico" data-tool="eraser" aria-label="Eraser"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#24211D" stroke-width="2" aria-hidden="true"><path d="M16 4l5 5-10 10H6l-3-3z"/><path d="M11 9l5 5"/></svg></button></div>
-  <button class="ico" data-act="undo" aria-label="Undo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#24211D" stroke-width="2" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg></button></div>
+  <span class="row" style="gap:4px;flex-wrap:nowrap"><button class="chip" data-act="clearall">Clear all</button><button class="ico" data-act="undo" aria-label="Undo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#24211D" stroke-width="2" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg></button></span></div>
   <button class="btn" id="donebtn" data-act="done">Done drawing</button>
   <div class="col" style="gap:4px"><span class="small mute">Done so far:</span><div class="who" id="who" data-kind="draw"></div></div>
   <p class="small mute" style="margin:0;text-align:center">Nobody knows who's Sketchy. Not even Sketchy.</p>`;
@@ -372,28 +377,41 @@ function renderFrame() {
   setBody(false); document.body.classList.add('drawing');
   const r = game.round;
   if (prompt && prompt.reveal) {
-    const others = ps().filter(u => u !== me);
+    const rv = prompt.reveal, others = ps().filter(u => u !== me);
+    const real = rv.realParts ? sceneHtml(rv.realParts, rv.swap) : esc(rv.real);
+    const mine = rv.mineParts ? sceneHtml(rv.mineParts, rv.swap) : esc(rv.mine);
     if (!skPick) {
-      $('#app').innerHTML = `<div class="row" style="justify-content:space-between"><span class="pill" style="background:var(--red)">Framing</span><span class="timer" id="timer">–</span></div>
-      <div class="card row" style="flex-wrap:nowrap;border:2px solid var(--red)">${window.skFig('Sketchy', 50)}<div class="col" style="gap:2px"><div class="mk" style="font-size:26px;color:var(--red);line-height:1">You're Sketchy!</div><b>Don't react. Keep a straight face.</b><div class="small">Everyone else drew: ${esc(prompt.reveal.real)}</div><div class="small">You drew: ${esc(prompt.reveal.mine)}</div></div></div>
-      <div>1. Pick someone else to Doodle (up to ${S().pick} s). The quicker you pick, the longer you get to draw.</div>
-      <div class="gal">${others.map(u => `<button class="pol" data-pick="${esc(u)}"><canvas data-th="${esc(u)}" width="240" height="320"></canvas><div style="color:${inkOf(u)};font-size:16px">${esc(nm(u))}</div></button>`).join('')}</div>`;
-      paintAll();
+      $('#app').innerHTML = `<div class="tbar"><span class="pill" style="background:var(--red)">Pick a Doodle</span><span class="row" style="gap:4px"><span class="small mute">Pick in</span><span class="timer" id="timer" data-until="pick">–</span></span></div>
+      <div class="skbanner">${window.skFig('Sketchy', 46)}<div class="col" style="gap:2px"><div class="mk" style="font-size:30px;line-height:1">You're Sketchy!</div><b>Don't react. Keep a straight face.</b></div></div>
+      <div class="card col" style="gap:4px"><div class="small mute">The real scene was</div><div style="font-size:23px;line-height:1.15">${real}</div><div class="small mute">You drew: ${mine}</div></div>
+      <div class="card col" style="gap:8px"><h2 class="mk" style="font-size:22px">Who will you Doodle on?</h2>
+      <div class="small">Tap a drawing to choose it, then tap it again or press the button. Pick fast: leftover time becomes drawing time (<b class="num" id="extra">${S().frame + S().pick}</b> s so far).</div>
+      <div class="gal3">${others.map(u => `<button class="pol pick" data-pick="${esc(u)}" aria-pressed="false"><canvas data-th="${esc(u)}" width="240" height="320"></canvas><div style="color:${inkOf(u)};font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(nm(u))}</div></button>`).join('')}</div></div>
+      <div class="stickybtm"><button class="btn" id="pickbtn" data-act="confirmpick" disabled style="width:100%">Tap a drawing first</button></div>`;
+      paintAll(); markSel();
     } else {
       const t = skPick; frameStrokes = decode(frame && frame.target === t ? frame.s : '');
-      $('#app').innerHTML = `<div class="row" style="justify-content:space-between"><span class="pill" style="background:var(--red)">Framing</span><span class="timer" id="timer">–</span></div>
-      <div class="small">Everyone else drew: <b>${esc(prompt.reveal.real)}</b></div>
-      <div>2. Add lines to ${nameTag(t, 20)}'s drawing until the timer ends · add only, no eraser</div>
+      if (eraseRound !== r) { eraseRound = r; eraseLeft = (+S().erase || 0) * 1000; }
+      let eraser = false;
+      $('#app').innerHTML = `<div class="tbar"><span class="pill" style="background:var(--red)">Doodling on ${esc(nm(t))}</span><span class="timer" id="timer">–</span></div>
+      <div class="small">Real scene: ${real}</div>
       <canvas id="framepad" class="pad" width="600" height="800" aria-label="${esc(nm(t))}'s drawing"></canvas>
-      <p class="small mute" style="margin:0;text-align:center">${esc(nm(t))} won't see these lines until the reveal.</p>`;
+      <div class="tools"><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="ico on" data-ftool="pen" aria-label="Pen"><span style="width:26px;height:26px;border-radius:13px;background:${inkOf(t)}"></span></button>
+      ${eraseLeft > 0 || S().erase ? `<button class="ico" data-ftool="eraser" aria-label="Eraser"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#24211D" stroke-width="2" aria-hidden="true"><path d="M16 4l5 5-10 10H6l-3-3z"/><path d="M11 9l5 5"/></svg></button><span class="num small" id="eraseleft"></span>` : ''}</div>
+      <span class="small mute">You draw in ${esc(nm(t))}'s ink</span></div>
+      <p class="small mute" style="margin:0;text-align:center">${esc(nm(t))} won't see your changes until the reveal, when they show in red.</p>`;
+      const showLeft = () => { const el = $('#eraseleft'); if (el) el.textContent = (eraseLeft / 1000).toFixed(1) + ' s'; const b = document.querySelector('[data-ftool="eraser"]'); if (b) b.disabled = eraseLeft <= 0; if (eraseLeft <= 0 && eraser) { eraser = false; document.querySelectorAll('[data-ftool]').forEach(x => x.classList.toggle('on', x.dataset.ftool === 'pen')); } };
       const cv = $('#framepad');
-      setupPad(cv, cs => [[decode(drawings[t]), inkOf(t)], [cs ? frameStrokes.concat([cs]) : frameStrokes, inkOf(t)]],
-        s => { frameStrokes.push(s); db.ref(`frames/${code}/${r}`).set({ target: t, s: encode(frameStrokes) }); },
-        { locked: () => game.phase !== 'frame' || now() > game.deadline });
+      setupPad(cv, cs => [[decode(drawings[t]).concat(frameStrokes, cs ? [cs] : []), inkOf(t)]],
+        st => { frameStrokes.push(st); db.ref(`frames/${code}/${r}`).set({ target: t, s: encode(frameStrokes) }); showLeft(); },
+        { eraser: () => eraser && eraseLeft > 0 ? 1 : 0, locked: () => game.phase !== 'frame' || now() > game.deadline,
+          budget: (ms, done) => { if (done === null) return eraseLeft; const el = $('#eraseleft'); if (done) { eraseLeft = Math.max(0, eraseLeft - ms); showLeft(); } else if (el) el.textContent = (Math.max(0, eraseLeft - ms) / 1000).toFixed(1) + ' s'; return eraseLeft; } });
+      document.querySelectorAll('[data-ftool]').forEach(b => b.addEventListener('click', () => { if (b.disabled) return; eraser = b.dataset.ftool === 'eraser'; document.querySelectorAll('[data-ftool]').forEach(x => x.classList.toggle('on', x === b)); }));
+      showLeft();
     }
   } else {
     let warm = decode('');
-    $('#app').innerHTML = `<div class="row" style="justify-content:space-between"><span class="pill">Hold your pens…</span><span class="timer" id="timer">–</span></div>
+    $('#app').innerHTML = `<div class="tbar"><span class="pill">Hold your pens…</span><span class="timer" id="timer">–</span></div>
     <div class="card"><div class="mk" style="font-size:24px">Warm-up sketch</div><div>${esc(prompt && prompt.warm || 'Give the bandit a disguise')}.</div><div class="small mute">Just for fun: it doesn't count, and you'll see everyone's at the end of the game.</div></div>
     <canvas id="warmpad" class="pad" width="600" height="800" aria-label="Warm-up sketch"></canvas>`;
     setupPad($('#warmpad'), cs => [[cs ? warm.concat([cs]) : warm, inkOf(me)]], s => { warm.push(s); db.ref(`warmups/${code}/${r}/${me}`).set(encode(warm)); },
@@ -401,12 +419,18 @@ function renderFrame() {
   }
 }
 
+function markSel() {
+  document.querySelectorAll('[data-pick]').forEach(b => { const on = b.dataset.pick === skSel; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+  const b = $('#pickbtn'); if (b) { b.disabled = !skSel; b.textContent = skSel ? 'Doodle on ' + nm(skSel) : 'Tap a drawing first'; }
+}
+function confirmPick(u) { if (skPick || !u) return; skPick = u; db.ref(`frames/${code}/${game.round}`).set({ target: u, s: '' }); screenKey = ''; render(); }
+
 // ---------- tokens ----------
 function renderBet() {
   setBody(true); const c = cur(); const opts = optsFor(me);
   if (betRound !== game.round) { betRound = game.round; tokens = {}; db.ref(`bets/${code}/${game.round}/${me}`).get().then(s => { const v = s.val(); if (v && v.t) { tokens = normTokens(v.t, opts); syncTokens(); } }).catch(() => {}); }
   $('#app').innerHTML = topBar(rlabel()) + `
-  <div class="row" style="justify-content:space-between"><span class="pill">${game.phase === 'lockin' ? 'Final seconds!' : 'Discuss'}</span><span class="card row" style="padding:4px 12px"><span class="timer" id="timer" style="font-size:22px">–</span>${isHost() ? '<button class="chip" data-act="add30">+30s</button><button class="chip" id="endbtn" data-act="next">End discussion</button>' : ''}</span></div>
+  <div class="tbar"><span class="row" style="gap:6px"><span class="pill">${game.phase === 'lockin' ? 'Final seconds!' : 'Discuss'}</span>${isHost() ? '<button class="chip" data-act="add30">+30s</button><button class="chip" id="endbtn" data-act="next">End discussion</button>' : ''}</span><span class="timer" id="timer">–</span></div>
   <div id="lockbanner" class="banner" style="display:none;font-size:19px;text-align:center">Discussion's over: lock in your final tokens!</div>
   <div class="card"><div class="mute small">The real scene</div><div style="font-size:23px;line-height:1.15">${esc(c.baseText || '')}</div><div class="small mute">${prompt && prompt.text === c.baseText ? 'Your scene was the same.' : 'Your scene: ' + esc(prompt ? prompt.text : '')}</div></div>
   <div class="gal">${ps().map(u => `<button class="pol" data-act="zoom" data-u="${esc(u)}" aria-label="Enlarge ${esc(nm(u))}'s drawing"><canvas data-th="${esc(u)}" width="240" height="320"></canvas><div style="color:${inkOf(u)};font-size:16px">${esc(nm(u))}${u === me ? ' (you)' : ''}</div></button>`).join('')}</div>
@@ -530,7 +554,7 @@ function renderEnd() {
   const card = (x, i, ig) => { const [t, d, r] = x; if (!r) return ''; return `<button class="award ${ig ? 'ig' : ''}" data-award="${ig ? 'b' : 'g'}${i}"><div class="mk" style="font-size:16px">${t}</div><div style="font-size:18px;color:${inkOf(r.u)}">${esc(nm(r.u))}</div><div class="small mute">${esc(d)} · ${esc(r.val)}</div></button>`; };
   $('#app').innerHTML = topBar('Game over') + `
   <div class="card" style="text-align:center"><div class="mk" style="display:inline-block;border:3px solid var(--red);color:var(--red);padding:2px 12px;transform:rotate(-4deg);font-size:22px">CASE CLOSED</div><div class="mk" style="font-size:32px;color:${inkOf(ids[0])};margin-top:8px">${esc(nm(ids[0]))} wins</div><div class="mute small">${(game.hist || []).length} rounds · ${ids.length} suspects</div></div>
-  <div class="card col" style="gap:6px"><h2 style="font-size:22px">Final standings</h2>${ids.map((u, i) => `<div class="row" style="flex-wrap:nowrap"><span class="num" style="width:18px;font-weight:700;font-size:14px">${i + 1}</span>${nameTag(u, 20)}<div style="flex:1;height:14px"><div style="height:14px;border-radius:3px;background:${inkOf(u)};width:${hi > lo ? 8 + ((totals[u] || 0) - lo) / (hi - lo) * 92 : 100}%"></div></div><span class="num" style="font-weight:700;font-size:14px">${Math.round(totals[u] || 0)}</span></div>`).join('')}</div>
+  <div class="card col" style="gap:6px"><h2 style="font-size:22px">Final standings</h2>${ids.map((u, i) => `<div class="row" style="flex-wrap:nowrap"><span class="num" style="width:18px;font-weight:700;font-size:14px">${i + 1}</span><span class="fixname">${nameTag(u, 20)}</span><div style="flex:1;height:14px"><div style="height:14px;border-radius:3px;background:${inkOf(u)};width:${hi > lo ? 8 + ((totals[u] || 0) - lo) / (hi - lo) * 92 : 100}%"></div></div><span class="num" style="font-weight:700;font-size:14px">${Math.round(totals[u] || 0)}</span></div>`).join('')}</div>
   <h2 class="mk white" style="font-size:24px">Commendations</h2><div class="gal">${A.good.map((x, i) => card(x, i, false)).join('')}</div>
   <h2 class="mk white" style="font-size:24px">Ig-Nobel citations</h2><div class="gal">${A.bad.map((x, i) => card(x, i, true)).join('')}</div>
   <p class="small white" style="margin:0">Tap a card to compare everyone.</p>
@@ -557,6 +581,7 @@ function settingsModal() {
   <label class="col small">Discussion time (seconds)<input type="number" id="s_discuss" min="15" max="1200" value="${s.discuss}"></label>
   <label class="col small">Framing: most seconds Sketchy gets to pick a victim<input type="number" id="s_pick" min="2" max="30" value="${s.pick}"></label>
   <label class="col small">Framing: seconds to doodle (plus any unused picking time)<input type="number" id="s_frame" min="5" max="60" value="${s.frame}"></label>
+  <label class="col small">Framing: seconds of eraser Sketchy gets (0 = no eraser)<input type="number" id="s_erase" min="0" max="10" step="0.5" value="${s.erase}"></label>
   <label class="col small">Sketchy suspicion multiplier<input type="number" id="s_skMult" min="0.5" max="4" step="0.5" value="${s.skMult}"></label>
   <label class="row small"><input type="checkbox" id="s_nobody" ${s.nobody ? 'checked' : ''} style="width:22px;height:22px"> "Maybe nobody is Sketchy" (always on with 2 players)</label>
   <button class="btn" data-act="savesettings">Save</button>
@@ -612,7 +637,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-act],[data-slot],[data-rate],[data-award],[data-ink],[data-pick]'); if (!t) return;
   if (t.dataset.slot != null) { tapSlot(t.dataset.slot, +t.dataset.i); return; }
   if (t.dataset.ink) { const taken = roster().some(p => p.ink === t.dataset.ink && p.uid !== me); if (!taken) pWrite(me, { ink: t.dataset.ink }); return; }
-  if (t.dataset.pick) { skPick = t.dataset.pick; db.ref(`frames/${code}/${game.round}`).set({ target: skPick, s: '' }); screenKey = ''; render(); return; }
+  if (t.dataset.pick) { if (skSel === t.dataset.pick) confirmPick(skSel); else { skSel = t.dataset.pick; markSel(); } return; }
   if (t.dataset.rate) { ratingSel[game.round] = t.dataset.rate; document.querySelectorAll('[data-rate]').forEach(b => b.classList.toggle('on', b === t)); const c = cur(); db.ref(`ratings/${code}_${game.round}_${me}`).set({ game: code, round: game.round, uid: me, scene: c.si, swap: c.variParts ? c.baseParts[c.swap] + ' → ' + c.variParts[c.swap] : '', v: t.dataset.rate, t: Date.now() }); return; }
   if (t.dataset.award) { awardModal(t.dataset.award); return; }
   const a = t.dataset.act;
@@ -625,13 +650,16 @@ document.addEventListener('click', e => {
   else if (a === 'bot' && isHost()) { addBot(); $('#modal').innerHTML = ''; }
   else if (a === 'remove' && isHost()) { gWrite({ removed: removed().concat([t.dataset.u]) }); $('#modal').innerHTML = ''; }
   else if (a === 'done') { const d = players[me] && players[me].done === game.round; saveDrawing(true); pWrite(me, { done: d ? 0 : game.round }); patch(); }
+  else if (a === 'confirmpick') confirmPick(skSel);
+  else if (a === 'clearall') { if (!strokes.length || !confirm('Clear your whole drawing?')) return; strokes = []; const cv = $('#pad'); cv && cv._redraw(); saveDrawing(true); }
   else if (a === 'undo') { strokes.pop(); const cv = $('#pad'); cv && cv._redraw(); saveDrawing(); }
-  else if (a === 'lockin') { if (game.phase === 'reveal') return; clearTimeout(betT); db.ref(`bets/${code}/${game.round}/${me}`).set({ t: tokens }); pWrite(me, { lockedR: amLocked() ? 0 : game.round }); syncTokens(); patch(); }
+  else if (a === 'lockin') { if (game.phase === 'reveal') return;
+    if (!amLocked() && !Object.values(tokens).reduce((x, y) => x + y, 0) && !confirm("You're holding all " + TOKENS + " tokens, so you can't score from guessing this round. Lock in anyway?")) return; clearTimeout(betT); db.ref(`bets/${code}/${game.round}/${me}`).set({ t: tokens }); pWrite(me, { lockedR: amLocked() ? 0 : game.round }); syncTokens(); patch(); }
   else if (a === 'scores') scoresModal();
   else if (a === 'settings') settingsModal();
   else if (a === 'note') noteModal();
   else if (a === 'savenote') { const txt = ($('#note').value || '').trim(); if (txt) db.ref('notes').push({ game: code, round: game ? game.round : 0, phase: game ? game.phase : '', name: nm(me), text: txt, t: Date.now() }); $('#modal').innerHTML = ''; toast('Note saved'); }
-  else if (a === 'savesettings') { const g = id => +$('#s_' + id).value; gWrite({ settings: { rounds: g('rounds'), draw: g('draw'), discuss: g('discuss'), pick: g('pick'), frame: g('frame'), skMult: g('skMult') || 1, nobody: $('#s_nobody').checked } }); $('#modal').innerHTML = ''; }
+  else if (a === 'savesettings') { const g = id => +$('#s_' + id).value; gWrite({ settings: { rounds: g('rounds'), draw: g('draw'), discuss: g('discuss'), pick: g('pick'), frame: g('frame'), erase: Math.max(0, g('erase') || 0), skMult: g('skMult') || 1, nobody: $('#s_nobody').checked } }); $('#modal').innerHTML = ''; }
   else if (a === 'endnow' && isHost()) { $('#modal').innerHTML = ''; endNow(); }
   else if ((a === 'tolobby' || a === 'again') && isHost()) { gWrite({ phase: 'lobby', r0: game.round || 0, totals: {}, hist: [], cur: null, deadline: 0 }); $('#modal').innerHTML = ''; }
   else if (a === 'howscored') howModal();
