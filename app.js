@@ -3,7 +3,7 @@
 'use strict';
 const INKS = window.SK_INKS, RED = window.SK_RED, INK_NAMES = Object.keys(INKS);
 const TOKENS = 5;
-const DEF = { rounds: 8, draw: 75, discuss: 180, pick: 10, frame: 15, erase: 2, nobody: false, skMult: 1 };
+const DEF = { rounds: 8, draw: 75, discuss: 180, pick: 10, frame: 15, erase: 2, nobody: false, skMult: 1, deck: 'classic' };
 const WARMUPS = ['Give the bandit a disguise', 'Give the bandit a hat', 'Give the bandit a pet', 'Give the bandit a getaway vehicle', 'Give the bandit a moustache', 'Draw the bandit\'s loot', 'Give the bandit a hairdo', 'Put the bandit somewhere sunny'];
 const PHASES_ROUND = ['draw', 'frame', 'discuss', 'lockin', 'reveal', 'score'];
 
@@ -88,13 +88,15 @@ function pWrite(u, patch) { if (players[u]) Object.assign(players[u], patch); re
 
 // ---------- scenes ----------
 function buildScene(ids) {
-  const deck = window.SKETCHY_DECK; let used = [];
-  try { used = JSON.parse(store.get('sketchy3_used') || '[]'); } catch (e) {}
+  const which = S().deck === 'new' || (S().deck === 'mix' && Math.random() < 0.5) ? 'new' : 'classic';
+  const deck = which === 'new' ? window.SKETCHY_DECK_NEW : window.SKETCHY_DECK; const key = which === 'new' ? 'sketchy4_used_new' : 'sketchy3_used'; let used = [];
+  try { used = JSON.parse(store.get(key) || '[]'); } catch (e) {}
   let pool = deck.map((_, i) => i).filter(i => !used.includes(i));
   if (!pool.length) { pool = deck.map((_, i) => i); used = []; }
-  const si = pool[Math.floor(Math.random() * pool.length)];
-  store.set('sketchy3_used', JSON.stringify(used.concat(si)));
-  const sc = deck[si]; const names = ids.map(nm);
+  const di = pool[Math.floor(Math.random() * pool.length)];
+  store.set(key, JSON.stringify(used.concat(di)));
+  const si = which === 'new' ? 'n' + di : di;
+  const sc = deck[di]; const names = ids.map(nm);
   const useNames = Math.random() < 1 / 3 && names.length >= 2;
   const base = [], vari = [], slots = [];
   sc.forEach((p, i) => {
@@ -353,7 +355,7 @@ function renderLobby() {
   <p class="small mute" style="margin:0">Shown in your ink. Two players can be the same character.</p></div>
   <div class="card col"><h2 style="font-size:22px">At the table (${pl.length})</h2><div class="who">${pl.map(p => `<span style="border-color:${inkOf(p.uid)}">${avatar(p.uid, 18)}${esc(p.name)}${p.uid === game.host ? ' · host' : ''}${p.bot ? ' · bot' : ''}${!p.bot && p.online === false ? ' · away' : ''}${host && p.uid !== me ? `<button class="kick" data-act="kick" data-u="${esc(p.uid)}" aria-label="Remove ${esc(p.name)}">✕</button>` : ''}</span>`).join('')}</div>${host && pl.length > 1 ? '<div class="small mute">Tap ✕ to remove someone.</div>' : ''}</div>
   <div class="card col small"><div class="row" style="justify-content:space-between"><h2 style="font-size:22px">Settings</h2>${host ? '<button class="chip" data-act="settings">Edit</button>' : ''}</div>
-  <div>Rounds ${s.rounds > 0 ? s.rounds : 'endless'} · Drawing ${secs(s.draw)} · Discussion ${secs(s.discuss)}</div><div>Framing ${s.pick + s.frame}s${s.erase ? ' (' + s.erase + 's eraser)' : ''} · ${TOKENS} tokens · "Maybe nobody" ${s.nobody || pl.length === 2 ? 'on' : 'off'} · Sketchy ×${s.skMult}</div></div>
+  <div>Rounds ${s.rounds > 0 ? s.rounds : 'endless'} · ${s.deck === 'new' ? 'New deck (beta) · ' : s.deck === 'mix' ? 'Mixed decks · ' : ''} Drawing ${secs(s.draw)} · Discussion ${secs(s.discuss)}</div><div>Framing ${s.pick + s.frame}s${s.erase ? ' (' + s.erase + 's eraser)' : ''} · ${TOKENS} tokens · "Maybe nobody" ${s.nobody || pl.length === 2 ? 'on' : 'off'} · Sketchy ×${s.skMult}</div></div>
   ${host ? `<div class="row"><button class="ghost" data-act="bot">+ Add a bot (testing)</button></div><button class="btn" data-act="next" ${pl.length < 2 ? 'disabled' : ''}>Start game</button>` : '<div class="card">Waiting for the host to start…</div>'}
   ${howTo()}`;
 }
@@ -584,6 +586,7 @@ function settingsModal() {
   const s = S(); const inGame = !['lobby', 'end'].includes(game.phase);
   modal(`<h2 class="mk" style="font-size:24px">Host settings</h2>
   <label class="col small">Rounds (0 = endless)<input type="number" id="s_rounds" min="0" max="50" value="${s.rounds}"></label>
+  <label class="col small">Scene deck<select id="s_deck"><option value="classic" ${s.deck === 'classic' || !s.deck ? 'selected' : ''}>Classic</option><option value="new" ${s.deck === 'new' ? 'selected' : ''}>New (beta)</option><option value="mix" ${s.deck === 'mix' ? 'selected' : ''}>Mix of both</option></select></label>
   <label class="col small">Drawing time (seconds)<input type="number" id="s_draw" min="15" max="600" value="${s.draw}"></label>
   <label class="col small">Discussion time (seconds)<input type="number" id="s_discuss" min="15" max="1200" value="${s.discuss}"></label>
   <label class="col small">Framing: most seconds Sketchy gets to pick a victim<input type="number" id="s_pick" min="2" max="30" value="${s.pick}"></label>
@@ -671,7 +674,7 @@ document.addEventListener('click', e => {
   else if (a === 'settings') settingsModal();
   else if (a === 'note') noteModal();
   else if (a === 'savenote') { const txt = ($('#note').value || '').trim(); if (txt) db.ref('notes').push({ game: code, round: game ? game.round : 0, phase: game ? game.phase : '', name: nm(me), text: txt, t: Date.now() }); $('#modal').innerHTML = ''; toast('Note saved'); }
-  else if (a === 'savesettings') { const g = id => +$('#s_' + id).value; gWrite({ settings: { rounds: g('rounds'), draw: g('draw'), discuss: g('discuss'), pick: g('pick'), frame: g('frame'), erase: Math.max(0, g('erase') || 0), skMult: g('skMult') || 1, nobody: $('#s_nobody').checked } }); $('#modal').innerHTML = ''; }
+  else if (a === 'savesettings') { const g = id => +$('#s_' + id).value; gWrite({ settings: { deck: $('#s_deck').value, rounds: g('rounds'), draw: g('draw'), discuss: g('discuss'), pick: g('pick'), frame: g('frame'), erase: Math.max(0, g('erase') || 0), skMult: g('skMult') || 1, nobody: $('#s_nobody').checked } }); $('#modal').innerHTML = ''; }
   else if (a === 'endnow' && isHost()) { $('#modal').innerHTML = ''; endNow(); }
   else if ((a === 'tolobby' || a === 'again') && isHost()) { gWrite({ phase: 'lobby', r0: game.round || 0, totals: {}, hist: [], cur: null, deadline: 0 }); $('#modal').innerHTML = ''; }
   else if (a === 'howscored') howModal();
