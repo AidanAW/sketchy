@@ -36,7 +36,8 @@ const S = () => Object.assign({}, DEF, (game && game.settings) || {});
 const rn = () => (game.round || 0) - (game.r0 || 0);
 const rlabel = () => 'Round ' + rn() + (S().rounds > 0 ? ' of ' + S().rounds : '');
 const removed = () => (game && game.removed) || [];
-const roster = () => Object.values(players).filter(p => p && p.uid && !removed().includes(p.uid)).sort((a, b) => (a.joined || 0) - (b.joined || 0));
+const isOut = (u, g, pl) => { g = g || game; pl = pl || P(u); if (!g) return false; if ((g.removed || []).includes(u)) return true; const t = (g.removedAt || {})[u]; return !!t && !((pl && pl.joined || 0) > t); };
+const roster = () => Object.values(players).filter(p => p && p.uid && !isOut(p.uid, game, p)).sort((a, b) => (a.joined || 0) - (b.joined || 0));
 const P = u => players[u] || { name: u === 'none' ? 'Nobody' : '?', ink: null };
 const nm = u => u === 'none' ? 'Nobody' : P(u).name || '?';
 const inkOf = u => u === 'none' ? '#5E5850' : (INKS[P(u).ink] || '#5E5850');
@@ -44,7 +45,7 @@ const avatar = (u, s) => u === 'none' ? '' : window.skHead(P(u).ink || 'Charcoal
 const nameTag = (u, s) => `<span style="display:inline-flex;align-items:center;gap:3px;color:${inkOf(u)}">${avatar(u, s)}${esc(nm(u))}</span>`;
 const cur = () => (game && game.cur) || {};
 const ps = () => cur().ps || [];
-const live = () => ps().filter(u => !P(u).bot && !removed().includes(u));
+const live = () => ps().filter(u => !P(u).bot && !isOut(u));
 const optsFor = u => ps().filter(x => x !== u).concat(cur().nob ? ['none'] : []);
 
 // ---------- boot ----------
@@ -63,7 +64,7 @@ function watch(c) {
   detach(listeners); detach(roundListeners); roundKey = '';
   on(listeners, 'games/' + c, v => {
     if (!v) { game = null; code = ''; store.set('sketchy3_code', ''); render(); return; }
-    if ((v.removed || []).includes(me)) { leave(); toast('The host removed you from that game.'); return; }
+    if (players[me] && isOut(me, v, players[me])) { leave(); toast('The host removed you from the game. You can rejoin with the code.'); return; }
     game = v; attachRound(); render();
   });
   on(listeners, 'players/' + c, v => { players = {}; Object.entries(v || {}).forEach(([k, p]) => { if (p) players[k] = Object.assign({ uid: k }, p); }); render(); });
@@ -627,18 +628,20 @@ async function joinGame(c, name, create) {
   store.set('sketchy_name', name);
   c = (c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   try {
+    let gv = null;
     if (create) { c = newCode(); await db.ref('games/' + c).set({ code: c, host: me, phase: 'lobby', round: 0, r0: 0, settings: DEF, created: Date.now(), v: 1 }); }
-    else { const s = await db.ref('games/' + c).get(); if (!s.exists()) { toast('No game with code ' + c); return; } if ((s.val().removed || []).includes(me)) { toast('The host removed you from that game.'); return; } }
+    else { const s = await db.ref('games/' + c).get(); if (!s.exists()) { toast('No game with code ' + c); return; } gv = s.val(); }
     const ps0 = (await db.ref('players/' + c).get()).val() || {};
-    const mine = ps0[me]; const taken = Object.values(ps0).map(p => p && p.ink);
-    const ink = mine && mine.ink ? mine.ink : (INK_NAMES.find(i => !taken.includes(i)) || INK_NAMES[0]);
+    const mine = ps0[me]; const wasOut = !!(mine && gv && isOut(me, gv, mine));
+    const taken = Object.entries(ps0).filter(([u, p]) => p && u !== me && !(gv && isOut(u, gv, p))).map(([u, p]) => p.ink);
+    const ink = mine && mine.ink && !taken.includes(mine.ink) ? mine.ink : (INK_NAMES.find(i => !taken.includes(i)) || INK_NAMES[0]);
     const ch = mine && mine.ch ? mine.ch : (store.get('sketchy_ch') || window.skChar(null, ink).id);
-    await db.ref(`players/${c}/${me}`).set(Object.assign({}, mine || {}, { name: name.slice(0, 14), ink, ch, bot: false, joined: mine ? mine.joined : Date.now(), online: true }));
+    await db.ref(`players/${c}/${me}`).set(Object.assign({}, mine || {}, { name: name.slice(0, 14), ink, ch, bot: false, joined: mine && !wasOut ? mine.joined : now(), online: true }));
     watch(c);
   } catch (e) { toast('Could not join: ' + e.message); }
 }
 function addBot() { const n = roster().length; const names = ['Bot Bea', 'Bot Cal', 'Bot Dee', 'Bot Eli', 'Bot Fin', 'Bot Gus', 'Bot Hal']; const uid = 'bot' + Date.now().toString(36); const taken = roster().map(p => p.ink); db.ref(`players/${code}/${uid}`).set({ name: names[n % names.length], ink: INK_NAMES.find(i => !taken.includes(i)) || 'Charcoal', ch: window.SK_CHARS[Math.floor(Math.random() * window.SK_CHARS.length)].id, bot: true, joined: Date.now(), online: true }); }
-function leave() { detach(listeners); detach(roundListeners); roundKey = ''; game = null; code = ''; store.set('sketchy3_code', ''); $('#modal').innerHTML = ''; screenKey = ''; render(); }
+function leave() { players = {}; detach(listeners); detach(roundListeners); roundKey = ''; game = null; code = ''; store.set('sketchy3_code', ''); $('#modal').innerHTML = ''; screenKey = ''; render(); }
 
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-act],[data-slot],[data-rate],[data-award],[data-ink],[data-ch],[data-pick]'); if (!t) return;
@@ -656,8 +659,8 @@ document.addEventListener('click', e => {
   else if (a === 'next' && isHost()) nextPhase();
   else if (a === 'add30' && isHost()) gWrite({ deadline: Math.max(game.deadline, now()) + 30000 });
   else if (a === 'bot' && isHost()) { addBot(); $('#modal').innerHTML = ''; }
-  else if (a === 'kick' && isHost()) { if (confirm('Remove ' + nm(t.dataset.u) + ' from the game?')) gWrite({ removed: removed().concat([t.dataset.u]) }); }
-  else if (a === 'remove' && isHost()) { gWrite({ removed: removed().concat([t.dataset.u]) }); $('#modal').innerHTML = ''; }
+  else if (a === 'kick' && isHost()) { if (confirm('Remove ' + nm(t.dataset.u) + ' from the game?')) gWrite({ removedAt: Object.assign({}, game.removedAt || {}, { [t.dataset.u]: now() }) }); }
+  else if (a === 'remove' && isHost()) { gWrite({ removedAt: Object.assign({}, game.removedAt || {}, { [t.dataset.u]: now() }) }); $('#modal').innerHTML = ''; }
   else if (a === 'done') { const d = players[me] && players[me].done === game.round; saveDrawing(true); pWrite(me, { done: d ? 0 : game.round }); patch(); }
   else if (a === 'confirmpick') confirmPick(skSel);
   else if (a === 'clearall') { if (!strokes.length || !confirm('Clear your whole drawing?')) return; strokes = []; const cv = $('#pad'); cv && cv._redraw(); saveDrawing(true); }
