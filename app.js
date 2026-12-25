@@ -63,6 +63,7 @@ function watch(c) {
   detach(listeners); detach(roundListeners); roundKey = '';
   on(listeners, 'games/' + c, v => {
     if (!v) { game = null; code = ''; store.set('sketchy3_code', ''); render(); return; }
+    if ((v.removed || []).includes(me)) { leave(); toast('The host removed you from that game.'); return; }
     game = v; attachRound(); render();
   });
   on(listeners, 'players/' + c, v => { players = {}; Object.entries(v || {}).forEach(([k, p]) => { if (p) players[k] = Object.assign({ uid: k }, p); }); render(); });
@@ -326,8 +327,10 @@ function renderHome() {
   <div class="card col"><label for="cd">Or join with a room code</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="cd" maxlength="4" style="text-transform:uppercase;letter-spacing:4px" placeholder="K7QX" autocomplete="off"><button class="ghost" data-act="join">Join</button></div></div>
   ${howTo()}`;
 }
+let howOpen = false;
+document.addEventListener('toggle', e => { if (e.target && e.target.id === 'howto') howOpen = e.target.open; }, true);
 function howTo() {
-  return `<details class="card"><summary style="cursor:pointer;font-size:20px">How to play</summary><ol style="padding-left:20px;margin:8px 0 0" class="col">
+  return `<details class="card" id="howto" ${howOpen ? 'open' : ''}><summary style="cursor:pointer;font-size:20px">How to play</summary><ol style="padding-left:20px;margin:8px 0 0" class="col">
 <li>Everyone draws the same scene, except <b>Sketchy</b>, whose scene has one thing swapped. Sketchy doesn't know it's them.</li>
 <li>After drawing, Sketchy finds out, and secretly adds a few lines to someone else's drawing. That player got <b>Doodled</b>. Everyone else does a warm-up sketch meanwhile.</li>
 <li>The real scene is revealed. Discuss, then place your 5 tokens on whoever you suspect (or on Nobody, if that's on), or hold them.</li>
@@ -347,7 +350,7 @@ function renderLobby() {
   <p class="small mute" style="margin:0">One ink each: it's your pen, your tokens and your name colour all game.</p></div>
   <div class="card col"><h2 style="font-size:22px">2. Your character</h2><div class="chgrid">${window.SK_CHARS.map(c => { const on = window.skChar(mine.ch, mine.ink).id === c.id; return `<button class="chbtn ${on ? 'on' : ''}" data-ch="${c.id}" aria-pressed="${on}" aria-label="${esc(c.name)}">${window.skHead(mine.ink || 'Charcoal', 46, c.id)}<span>${esc(c.name)}</span></button>`; }).join('')}</div>
   <p class="small mute" style="margin:0">Shown in your ink. Two players can be the same character.</p></div>
-  <div class="card col"><h2 style="font-size:22px">At the table (${pl.length})</h2><div class="who">${pl.map(p => `<span style="border-color:${inkOf(p.uid)}">${avatar(p.uid, 18)}${esc(p.name)}${p.uid === game.host ? ' · host' : ''}${p.bot ? ' · bot' : ''}${!p.bot && p.online === false ? ' · away' : ''}</span>`).join('')}</div></div>
+  <div class="card col"><h2 style="font-size:22px">At the table (${pl.length})</h2><div class="who">${pl.map(p => `<span style="border-color:${inkOf(p.uid)}">${avatar(p.uid, 18)}${esc(p.name)}${p.uid === game.host ? ' · host' : ''}${p.bot ? ' · bot' : ''}${!p.bot && p.online === false ? ' · away' : ''}${host && p.uid !== me ? `<button class="kick" data-act="kick" data-u="${esc(p.uid)}" aria-label="Remove ${esc(p.name)}">✕</button>` : ''}</span>`).join('')}</div>${host && pl.length > 1 ? '<div class="small mute">Tap ✕ to remove someone.</div>' : ''}</div>
   <div class="card col small"><div class="row" style="justify-content:space-between"><h2 style="font-size:22px">Settings</h2>${host ? '<button class="chip" data-act="settings">Edit</button>' : ''}</div>
   <div>Rounds ${s.rounds > 0 ? s.rounds : 'endless'} · Drawing ${secs(s.draw)} · Discussion ${secs(s.discuss)}</div><div>Framing ${s.pick + s.frame}s${s.erase ? ' (' + s.erase + 's eraser)' : ''} · ${TOKENS} tokens · "Maybe nobody" ${s.nobody || pl.length === 2 ? 'on' : 'off'} · Sketchy ×${s.skMult}</div></div>
   ${host ? `<div class="row"><button class="ghost" data-act="bot">+ Add a bot (testing)</button></div><button class="btn" data-act="next" ${pl.length < 2 ? 'disabled' : ''}>Start game</button>` : '<div class="card">Waiting for the host to start…</div>'}
@@ -625,7 +628,7 @@ async function joinGame(c, name, create) {
   c = (c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   try {
     if (create) { c = newCode(); await db.ref('games/' + c).set({ code: c, host: me, phase: 'lobby', round: 0, r0: 0, settings: DEF, created: Date.now(), v: 1 }); }
-    else { const s = await db.ref('games/' + c).get(); if (!s.exists()) { toast('No game with code ' + c); return; } }
+    else { const s = await db.ref('games/' + c).get(); if (!s.exists()) { toast('No game with code ' + c); return; } if ((s.val().removed || []).includes(me)) { toast('The host removed you from that game.'); return; } }
     const ps0 = (await db.ref('players/' + c).get()).val() || {};
     const mine = ps0[me]; const taken = Object.values(ps0).map(p => p && p.ink);
     const ink = mine && mine.ink ? mine.ink : (INK_NAMES.find(i => !taken.includes(i)) || INK_NAMES[0]);
@@ -653,6 +656,7 @@ document.addEventListener('click', e => {
   else if (a === 'next' && isHost()) nextPhase();
   else if (a === 'add30' && isHost()) gWrite({ deadline: Math.max(game.deadline, now()) + 30000 });
   else if (a === 'bot' && isHost()) { addBot(); $('#modal').innerHTML = ''; }
+  else if (a === 'kick' && isHost()) { if (confirm('Remove ' + nm(t.dataset.u) + ' from the game?')) gWrite({ removed: removed().concat([t.dataset.u]) }); }
   else if (a === 'remove' && isHost()) { gWrite({ removed: removed().concat([t.dataset.u]) }); $('#modal').innerHTML = ''; }
   else if (a === 'done') { const d = players[me] && players[me].done === game.round; saveDrawing(true); pWrite(me, { done: d ? 0 : game.round }); patch(); }
   else if (a === 'confirmpick') confirmPick(skSel);
