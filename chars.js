@@ -73,7 +73,7 @@ window.SK_CHARS = [
 "id": "artist",
 "name": "Artist",
 "ink": "Teal",
-"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M45 42 Q51 44.5 56 40\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><ellipse cx=\"47\" cy=\"22.5\" rx=\"16.5\" ry=\"5.5\" transform=\"rotate(-9 47 22.5)\" fill=\"{c}\"/><path d=\"M46.5 17.2 L47.5 13.6\" stroke=\"{c}\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><path d=\"M69.5 73.5 L77.5 61.5\" stroke=\"{c}\" stroke-width=\"2.4\" stroke-linecap=\"round\"/><path d=\"M76.8 62.4 Q81 57 80.6 53.6 Q76.4 56 75.6 61.2 Z\" fill=\"{c}\"/>"
+"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M45 42 Q51 44.5 56 40\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><ellipse cx=\"47\" cy=\"22.5\" rx=\"16.5\" ry=\"5.5\" transform=\"rotate(-9 47 22.5)\" fill=\"{c}\"/><path d=\"M46.5 17.2 L47.5 13.6\" stroke=\"{c}\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><path d=\"M70 72 L77.5 61.5\" stroke=\"{c}\" stroke-width=\"2.4\" stroke-linecap=\"round\"/><path d=\"M76.36 60.69 Q77.6 57.2 80.87 56.78 Q80.9 60 78.64 62.31 Z\" fill=\"{c}\"/>"
 },
 {
 "id": "knitter",
