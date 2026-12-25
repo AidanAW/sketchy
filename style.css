@@ -87,3 +87,8 @@ body.cork .link{color:#FFFDF6}
 .stickybtm{position:sticky;bottom:8px;z-index:6}
 .fixname{width:116px;flex:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:inline-flex}
 .skbanner svg{background:#FFFDF6;border-radius:8px;flex:none}
+.inkbtn .sw{width:34px;height:34px;border-radius:17px;display:block;margin:4px 0 2px}
+.inkbtn.me .sw{box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--ink)}
+.chgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.chbtn{border:1.5px solid #CFC6B4;border-radius:10px;background:#FBF8F0;display:flex;flex-direction:column;align-items:center;padding:3px 0 3px;font-size:14px;line-height:1.05}
+.chbtn.on{border:3px solid var(--ink);background:#FFF6D6}

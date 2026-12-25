@@ -1,35 +1,125 @@
-// Player inks and stick-figure characters (each with one accessory in its ink).
-window.SK_INKS = {
-  Slate: '#34557F', Moss: '#4E6A33', Plum: '#6B4A7E', Teal: '#2F6F73',
-  Ochre: '#946519', Rose: '#9C4E6A', Walnut: '#6E4B32', Charcoal: '#3A3835'
-};
+// Player inks and stick-figure characters. Ink and character are chosen separately:
+// ink is one per player; characters can be shared. Accessories are drawn in the player's ink.
+window.SK_INKS = {"Slate": "#34557F", "Moss": "#4E6A33", "Plum": "#6B4A7E", "Teal": "#2F6F73", "Ochre": "#946519", "Rose": "#9C4E6A", "Walnut": "#6E4B32", "Charcoal": "#3A3835"};
 window.SK_RED = '#C62828';
-window.SK_ACC = {
-  Slate: '<path d="M47.6 50.5 L52.4 50.5 L51.6 55 L48.4 55 Z" fill="{c}"/><path d="M48.4 55 L51.6 55 L54.5 65 L50 70 L45.5 65 Z" fill="{c}"/>',
-  Moss: '<rect x="38" y="7" width="24" height="19" rx="2" fill="{c}"/><rect x="30" y="23.5" width="40" height="5" rx="2.5" fill="{c}"/>',
-  Plum: '<circle cx="55.5" cy="33" r="5.5" fill="none" stroke="{c}" stroke-width="3"/><path d="M61 35 Q68 46 63 58" fill="none" stroke="{c}" stroke-width="1.8"/>',
-  Teal: '<path d="M41 51 Q50 55.5 59 51 L59 56.5 Q50 61 41 56.5 Z" fill="{c}"/><path d="M52.5 57 L54.5 67 L50.8 67.5 L49.5 58 Z" fill="{c}"/>',
-  Ochre: '<path d="M38 22 Q37 6 50 9 Q63 6 62 22 Z" fill="{c}"/><path d="M22 20 Q50 31 78 20 Q50 27 22 20 Z" fill="{c}" stroke="{c}" stroke-width="3" stroke-linejoin="round"/>',
-  Rose: '<path d="M50 54 L43.5 50.5 L43.5 57.5 Z M50 54 L56.5 50.5 L56.5 57.5 Z" fill="{c}"/><circle cx="50" cy="54" r="2.2" fill="{c}"/>',
-  Walnut: '<path d="M50 39.5 Q43 35 36.5 41.5 Q43 39.5 50 43 Q57 39.5 63.5 41.5 Q57 35 50 39.5 Z" fill="{c}" stroke="{c}" stroke-width="1.5"/>',
-  Charcoal: '<g transform="rotate(-12 47 20)"><ellipse cx="47" cy="21" rx="18" ry="6.5" fill="{c}"/><path d="M47 14 L48 9" stroke="{c}" stroke-width="3" stroke-linecap="round"/></g>',
-  Sketchy: '<rect x="33" y="28" width="34" height="9" rx="3" fill="#C62828"/><circle cx="44.5" cy="32.5" r="2" fill="#FFFDF6"/><circle cx="55.5" cy="32.5" r="2" fill="#FFFDF6"/>'
+window.SK_CHARS = [
+{
+"id": "gentleman",
+"name": "Gentleman",
+"ink": "Plum",
+"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"3.9\" fill=\"none\" stroke=\"{c}\" stroke-width=\"2.3\"/><path d=\"M59.2 34.6 Q67.5 39 66.4 48 Q65.4 54 61.5 58\" fill=\"none\" stroke=\"{c}\" stroke-width=\"0.8\"/><path d=\"M50 40.4 Q45.5 39.8 43 42.8 Q47 44.8 50 43.4 Q53 44.8 57 42.8 Q54.5 39.8 50 40.4 Z\" fill=\"{c}\"/><path d=\"M46 43.8 C43.6 45.4 40.2 45.4 39.2 43 C38.4 41 39.8 39.4 41.6 40 C42.9 40.5 42.7 42.2 41.4 42.2\" fill=\"none\" stroke=\"{c}\" stroke-width=\"2.3\" stroke-linecap=\"round\"/><path d=\"M 54 43.8 C 56.4 45.4 59.8 45.4 60.8 43 C 61.6 41 60.2 39.4 58.4 40 C 57.1 40.5 57.3 42.2 58.6 42.2\" fill=\"none\" stroke=\"{c}\" stroke-width=\"2.3\" stroke-linecap=\"round\"/>"
+},
+{
+"id": "pirate",
+"name": "Pirate",
+"ink": "Rose",
+"acc": "<circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M45 42 Q51 44.5 56 40\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><path d=\"M35.5 29 Q36 17 50 17 Q64 17 64.5 29 Z\" fill=\"{c}\"/><path d=\"M63 26 L73 21 L71 31 Z\" fill=\"{c}\"/><path d=\"M40.4 32.2 L35.8 29.2\" stroke=\"{c}\" stroke-width=\"1.6\"/><path d=\"M48.6 31.8 Q55 27 64 28.4\" fill=\"none\" stroke=\"{c}\" stroke-width=\"1.6\"/><ellipse cx=\"44.5\" cy=\"33.5\" rx=\"4.5\" ry=\"4\" fill=\"{c}\"/>"
+},
+{
+"id": "commuter",
+"name": "Commuter",
+"ink": "Charcoal",
+"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M45 42 Q51 44.5 56 40\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><path d=\"M38 24 Q38 11 50 11 Q62 11 62 24 Z\" fill=\"{c}\"/><ellipse cx=\"50\" cy=\"24\" rx=\"17\" ry=\"3.2\" fill=\"{c}\"/><path d=\"M71 71 Q70.5 65 76 66\" fill=\"none\" stroke=\"{c}\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><path d=\"M71 71 L73 122\" stroke=\"{c}\" stroke-width=\"2.2\"/><path d=\"M69.5 80 L75.5 79.5 L73 112 Z\" fill=\"{c}\"/>"
+},
+{
+"id": "dj",
+"name": "DJ",
+"ink": "Teal",
+"acc": "<path d=\"M44.5 40.5 Q50 45.5 55.5 40.5\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><path d=\"M34 33 Q33 14 50 14 Q67 14 66 33\" fill=\"none\" stroke=\"{c}\" stroke-width=\"3.5\"/><rect x=\"30\" y=\"28\" width=\"7\" height=\"12\" rx=\"2.5\" fill=\"{c}\"/><rect x=\"63\" y=\"28\" width=\"7\" height=\"12\" rx=\"2.5\" fill=\"{c}\"/><rect x=\"39.5\" y=\"29.5\" width=\"9.5\" height=\"6.5\" rx=\"2.5\" fill=\"{c}\"/><rect x=\"51\" y=\"29.5\" width=\"9.5\" height=\"6.5\" rx=\"2.5\" fill=\"{c}\"/><path d=\"M49 31.5 L51 31.5\" stroke=\"{c}\" stroke-width=\"1.6\"/>"
+},
+{
+"id": "skier",
+"name": "Skier",
+"ink": "Moss",
+"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M44.5 40.5 Q50 45.5 55.5 40.5\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><path d=\"M36 25 Q36 12 50 12 Q64 12 64 25 Z\" fill=\"{c}\"/><rect x=\"35\" y=\"22.5\" width=\"30\" height=\"5.5\" rx=\"2.5\" fill=\"{c}\"/><path d=\"M38 23 V28 M42 23 V28 M46 23 V28 M50 23 V28 M54 23 V28 M58 23 V28 M62 23 V28\" stroke=\"#FBF8F0\" stroke-width=\"0.9\" opacity=\"0.6\"/><circle cx=\"50\" cy=\"9.5\" r=\"4.2\" fill=\"{c}\"/>"
+},
+{
+"id": "wizard",
+"name": "Wizard",
+"ink": "Plum",
+"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M33 25 L57 1 L67 25 Z\" fill=\"{c}\"/><ellipse cx=\"50\" cy=\"25\" rx=\"19\" ry=\"3.5\" fill=\"{c}\"/><path d=\"M53 13 l1.2 2.6 2.8.3-2.1 1.9.6 2.8-2.5-1.4-2.5 1.4.6-2.8-2.1-1.9 2.8-.3z\" fill=\"#FBF8F0\"/><path d=\"M36.5 33 Q35 62 50 74 Q65 62 63.5 33 Q61 40.5 56 41 Q50 39.2 44 41 Q39 40.5 36.5 33 Z\" fill=\"{c}\"/><ellipse cx=\"50\" cy=\"46.5\" rx=\"4.6\" ry=\"2.6\" fill=\"#FFFDF6\"/><path d=\"M46.6 45.8 Q50 48.6 53.4 45.8\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"1.8\" stroke-linecap=\"round\"/><path d=\"M72.5 48 L72.5 124\" stroke=\"{c}\" stroke-width=\"2.6\" stroke-linecap=\"round\"/><circle cx=\"72.5\" cy=\"44\" r=\"4\" fill=\"{c}\"/>"
+},
+{
+"id": "viking",
+"name": "Viking",
+"ink": "Walnut",
+"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M35.5 27 Q36 14 50 14 Q64 14 64.5 27 Z\" fill=\"{c}\"/><path d=\"M37 22 Q26 20 27 8 Q31 17 38 17.5\" fill=\"#FBF8F0\" stroke=\"{c}\" stroke-width=\"2\" stroke-linejoin=\"round\"/><path d=\"M63 22 Q74 20 73 8 Q69 17 62 17.5\" fill=\"#FBF8F0\" stroke=\"{c}\" stroke-width=\"2\" stroke-linejoin=\"round\"/><path d=\"M36.3 33 Q36 55 50 60 Q64 55 63.7 33 Q61 40.5 56 41 Q50 39.2 44 41 Q39 40.5 36.3 33 Z\" fill=\"{c}\"/><ellipse cx=\"50\" cy=\"46.5\" rx=\"4.6\" ry=\"2.6\" fill=\"#FFFDF6\"/><path d=\"M46.6 45.8 Q50 48.6 53.4 45.8\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"1.8\" stroke-linecap=\"round\"/>"
+},
+{
+"id": "cowpoke",
+"name": "Cowpoke",
+"ink": "Walnut",
+"acc": "<circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M41.5 33.5 Q44.5 31 47.5 33.5\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2\" stroke-linecap=\"round\"/><path d=\"M44.5 40.5 Q50 45.5 55.5 40.5\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><path d=\"M38 22 Q37 6 50 9 Q63 6 62 22 Z\" fill=\"{c}\"/><path d=\"M22 20 Q50 31 78 20 Q50 27 22 20 Z\" fill=\"{c}\" stroke=\"{c}\" stroke-width=\"3\" stroke-linejoin=\"round\"/>"
+},
+{
+"id": "detective",
+"name": "Detective",
+"ink": "Slate",
+"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M45 42 Q51 44.5 56 40\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><path d=\"M36 26 Q36 13 50 13 Q64 13 64 26 Z\" fill=\"{c}\"/><path d=\"M36.5 24 L26 28 L37 28 Z M63.5 24 L74 28 L63 28 Z\" fill=\"{c}\"/><path d=\"M47 13 Q50 9 53 13\" fill=\"none\" stroke=\"{c}\" stroke-width=\"2\"/><circle cx=\"23\" cy=\"66\" r=\"6.5\" fill=\"none\" stroke=\"{c}\" stroke-width=\"2.8\"/><path d=\"M27.5 70.5 L31.5 74.5\" stroke=\"{c}\" stroke-width=\"3\" stroke-linecap=\"round\"/>"
+},
+{
+"id": "graduate",
+"name": "Graduate",
+"ink": "Slate",
+"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M44.5 40.5 Q50 45.5 55.5 40.5\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><path d=\"M28 16 L50 9.5 L72 16 L50 22.5 Z\" fill=\"{c}\"/><path d=\"M39 19 L39 25 Q50 28 61 25 L61 19 L50 22.5 Z\" fill=\"{c}\"/><path d=\"M50 16 L67 18.5 L67 29\" fill=\"none\" stroke=\"{c}\" stroke-width=\"1.6\"/><rect x=\"65.5\" y=\"28\" width=\"3\" height=\"5\" rx=\"1\" fill=\"{c}\"/>"
+},
+{
+"id": "royal",
+"name": "Royal",
+"ink": "Ochre",
+"acc": "<g transform=\"translate(0 1.8)\"><path d=\"M37.5 23 L37 10 L43.5 16.5 L50 7 L56.5 16.5 L63 10 L62.5 23 Z\" fill=\"{c}\" stroke=\"{c}\" stroke-width=\"1.5\" stroke-linejoin=\"round\"/><circle cx=\"50\" cy=\"18\" r=\"1.8\" fill=\"#FBF8F0\"/><circle cx=\"42\" cy=\"19.5\" r=\"1.4\" fill=\"#FBF8F0\"/><circle cx=\"58\" cy=\"19.5\" r=\"1.4\" fill=\"#FBF8F0\"/></g><circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M45 42 Q51 44.5 56 40\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/>"
+},
+{
+"id": "artist",
+"name": "Artist",
+"ink": "Teal",
+"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M45 42 Q51 44.5 56 40\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><ellipse cx=\"47\" cy=\"22.5\" rx=\"16.5\" ry=\"5.5\" transform=\"rotate(-9 47 22.5)\" fill=\"{c}\"/><path d=\"M46.5 17.2 L47.5 13.6\" stroke=\"{c}\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><path d=\"M69.5 73.5 L77.5 61.5\" stroke=\"{c}\" stroke-width=\"2.4\" stroke-linecap=\"round\"/><path d=\"M76.8 62.4 Q81 57 80.6 53.6 Q76.4 56 75.6 61.2 Z\" fill=\"{c}\"/>"
+},
+{
+"id": "knitter",
+"name": "Knitter",
+"ink": "Charcoal",
+"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M44.5 40.5 Q50 45.5 55.5 40.5\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><path d=\"M36.4 31 Q35.6 20.5 50 20.5 Q64.4 20.5 63.6 31 Q58 25.6 50 26 Q42 25.6 36.4 31 Z\" fill=\"{c}\"/><circle cx=\"50\" cy=\"18.6\" r=\"4.4\" fill=\"{c}\"/><circle cx=\"44.5\" cy=\"33\" r=\"4\" fill=\"none\" stroke=\"{c}\" stroke-width=\"1.5\"/><circle cx=\"55.5\" cy=\"33\" r=\"4\" fill=\"none\" stroke=\"{c}\" stroke-width=\"1.5\"/><path d=\"M48.5 32.6 Q50 31.6 51.5 32.6\" fill=\"none\" stroke=\"{c}\" stroke-width=\"1.3\"/><circle cx=\"25.5\" cy=\"77\" r=\"5.2\" fill=\"{c}\"/><path d=\"M22 74 Q25.5 77 29 74 M21.5 79 Q25.5 76.5 29.5 79.5\" fill=\"none\" stroke=\"#FBF8F0\" stroke-width=\"0.8\"/><path d=\"M24 70 L35 62 M27 71 L33 60\" stroke=\"{c}\" stroke-width=\"1.4\" stroke-linecap=\"round\"/>"
+},
+{
+"id": "star",
+"name": "Star",
+"ink": "Rose",
+"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M35 44.5 Q31.5 17.5 50 17.5 Q68.5 17.5 65 44.5 L61.2 44.5 Q62.6 31 56 26.5 Q49 31 39.2 30.5 Q38.4 38 39.2 44.5 Z\" fill=\"{c}\"/><circle cx=\"37.4\" cy=\"44\" r=\"2.6\" fill=\"none\" stroke=\"{c}\" stroke-width=\"1.4\"/><circle cx=\"62.6\" cy=\"44\" r=\"2.6\" fill=\"none\" stroke=\"{c}\" stroke-width=\"1.4\"/><path d=\"M45.6 41.6 Q48 40.2 50 41.3 Q52 40.2 54.4 41.6 Q50 45.6 45.6 41.6 Z\" fill=\"{c}\"/>"
+},
+{
+"id": "witch",
+"name": "Witch",
+"ink": "Moss",
+"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M45 42 Q51 44.5 56 40\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><path d=\"M36.6 28 Q33.5 42 37 53 L41 51 Q38.6 41 39.8 29 Z\" fill=\"{c}\"/><path d=\"M 63.4 28 Q 66.5 42 63 53 L 59 51 Q 61.4 41 60.2 29 Z\" fill=\"{c}\"/><ellipse cx=\"50\" cy=\"24\" rx=\"22\" ry=\"3.6\" fill=\"{c}\"/><path d=\"M38.5 24 Q44 14 47 5 Q50 -1 58 5 Q53 6.5 55 13 Q57 19 61.5 24 Z\" fill=\"{c}\"/>"
+},
+{
+"id": "sunhat",
+"name": "Sunhat",
+"ink": "Ochre",
+"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><path d=\"M44.5 40.5 Q50 45.5 55.5 40.5\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><path d=\"M36.6 28 Q33.5 42 37 53 L41 51 Q38.6 41 39.8 29 Z\" fill=\"{c}\"/><path d=\"M 63.4 28 Q 66.5 42 63 53 L 59 51 Q 61.4 41 60.2 29 Z\" fill=\"{c}\"/><path d=\"M39.5 24 Q39.5 12 50 12 Q60.5 12 60.5 24 Z\" fill=\"{c}\"/><ellipse cx=\"50\" cy=\"24.5\" rx=\"25\" ry=\"4.2\" fill=\"{c}\"/><rect x=\"39.5\" y=\"19.4\" width=\"21\" height=\"2.6\" fill=\"#FBF8F0\"/>"
+}
+];
+window.SK_BANDIT = "<rect x=\"33\" y=\"28\" width=\"34\" height=\"9\" rx=\"3\" fill=\"#C62828\"/><circle cx=\"44.5\" cy=\"32.5\" r=\"2\" fill=\"#FFFDF6\"/><circle cx=\"55.5\" cy=\"32.5\" r=\"2\" fill=\"#FFFDF6\"/><path d=\"M44 41.5 Q50 44 57 40\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"2.2\" stroke-linecap=\"round\"/>";
+window.skChar = function (id, ink) {
+  const C = window.SK_CHARS;
+  return C.find(c => c.id === id) || C.find(c => c.ink === ink) || C[0];
 };
-// Full figure. ink = ink name or 'Sketchy'.
-window.skFig = function (ink, w) {
+function skBody(top) {
+  return '<g fill="none" stroke="#24211D" stroke-width="3" stroke-linecap="round"><circle cx="50" cy="35" r="14" fill="#FFFDF6"/><path d="' + (top ? 'M50 49V80M50 55L30 72M50 55L70 72' : 'M50 49V92M50 55L30 72M50 55L70 72M50 92L36 122M50 92L64 122') + '"/></g>';
+}
+function skAcc(ink, ch) {
+  if (ink === 'Sketchy') return window.SK_BANDIT;
+  const c = window.SK_INKS[ink] || window.SK_INKS.Charcoal;
+  return window.skChar(ch, ink).acc.split('{c}').join(c);
+}
+// Full figure. ink = ink name or 'Sketchy'; ch = character id (optional).
+window.skFig = function (ink, w, ch) {
   w = w || 60;
-  const c = window.SK_INKS[ink] || window.SK_RED;
-  const acc = (window.SK_ACC[ink] || '').split('{c}').join(c);
-  const mouth = ink === 'Walnut' ? 'M45.5 45 Q50 48.5 54.5 45' : ink === 'Sketchy' ? 'M44 41.5 Q50 44 57 40' : 'M44.5 40.5 Q50 45.5 55.5 40.5';
-  const eyes = ink === 'Sketchy' ? '' : '<circle cx="44.5" cy="33" r="1.8" fill="#24211D"/><circle cx="55.5" cy="33" r="1.8" fill="#24211D"/>';
-  return '<svg width="' + w + '" height="' + Math.round(w * 1.3) + '" viewBox="0 0 100 130" aria-hidden="true"><g fill="none" stroke="#24211D" stroke-width="3" stroke-linecap="round"><circle cx="50" cy="35" r="14"/><path d="M50 49V92M50 55L30 72M50 55L70 72M50 92L36 122M50 92L64 122"/><path d="' + mouth + '" stroke-width="2.2"/></g>' + eyes + acc + '</svg>';
+  return '<svg width="' + w + '" height="' + Math.round(w * 1.3) + '" viewBox="0 0 100 130" aria-hidden="true" style="overflow:visible">' + skBody(false) + skAcc(ink, ch) + '</svg>';
 };
 // Head-and-shoulders avatar.
-window.skHead = function (ink, s) {
+window.skHead = function (ink, s, ch) {
   s = s || 24;
-  const c = window.SK_INKS[ink] || window.SK_RED;
-  const acc = (window.SK_ACC[ink] || '').split('{c}').join(c);
-  const mouth = ink === 'Walnut' ? 'M45.5 45 Q50 48.5 54.5 45' : 'M44.5 40.5 Q50 45.5 55.5 40.5';
-  const eyes = ink === 'Sketchy' ? '' : '<circle cx="44.5" cy="33" r="1.8" fill="#24211D"/><circle cx="55.5" cy="33" r="1.8" fill="#24211D"/>';
-  return '<svg width="' + s + '" height="' + s + '" viewBox="20 2 60 70" aria-hidden="true"><g fill="none" stroke="#24211D" stroke-width="3" stroke-linecap="round"><circle cx="50" cy="35" r="14"/><path d="M50 49V72M50 55L32 70M50 55L68 70"/><path d="' + mouth + '" stroke-width="2.2"/></g>' + eyes + acc + '</svg>';
+  return '<svg width="' + s + '" height="' + s + '" viewBox="14 -2 72 76" aria-hidden="true">' + skBody(true) + skAcc(ink, ch) + '</svg>';
 };

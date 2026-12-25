@@ -40,7 +40,7 @@ const roster = () => Object.values(players).filter(p => p && p.uid && !removed()
 const P = u => players[u] || { name: u === 'none' ? 'Nobody' : '?', ink: null };
 const nm = u => u === 'none' ? 'Nobody' : P(u).name || '?';
 const inkOf = u => u === 'none' ? '#5E5850' : (INKS[P(u).ink] || '#5E5850');
-const avatar = (u, s) => u === 'none' ? '' : window.skHead(P(u).ink || 'Charcoal', s || 22);
+const avatar = (u, s) => u === 'none' ? '' : window.skHead(P(u).ink || 'Charcoal', s || 22, P(u).ch);
 const nameTag = (u, s) => `<span style="display:inline-flex;align-items:center;gap:3px;color:${inkOf(u)}">${avatar(u, s)}${esc(nm(u))}</span>`;
 const cur = () => (game && game.cur) || {};
 const ps = () => cur().ps || [];
@@ -173,7 +173,7 @@ async function nextRound() {
 }
 function endNow() { gWrite({ phase: 'end', deadline: 0, cur: null }); archive(); }
 function archiveData() {
-  const names = {}, inks = {}; Object.values(players).forEach(p => { names[p.uid] = p.name; inks[p.uid] = p.ink; });
+  const names = {}, inks = {}; Object.values(players).forEach(p => { names[p.uid] = p.name; inks[p.uid] = p.ink + (p.ch ? '/' + p.ch : ''); });
   return clean({ code, started: game.created || null, t: Date.now(), phase: game.phase, names, inks, settings: S(), hist: game.hist || [], totals: game.totals || {} });
 }
 function archive() { db.ref('archive/' + code + '_' + (game.r0 || 0)).set(archiveData()).catch(() => {}); }
@@ -300,7 +300,7 @@ function render() {
   if (ph === 'draw') key += ':' + (prompt ? 'p' : '');
   if (ph === 'frame') key += ':' + (prompt && prompt.reveal ? 'sk' + (skPick || '') : 'sq');
   if (ph === 'reveal' || ph === 'score') key += ':' + JSON.stringify(cur().bets || {}).length;
-  if (ph === 'lobby' || ph === 'end') key += ':' + JSON.stringify(roster().map(p => [p.uid, p.name, p.ink, p.online])) + JSON.stringify(game.settings || {}) + game.host;
+  if (ph === 'lobby' || ph === 'end') key += ':' + JSON.stringify(roster().map(p => [p.uid, p.name, p.ink, p.ch, p.online])) + JSON.stringify(game.settings || {}) + game.host;
   if (PHASES_ROUND.includes(ph) && !inRound) { key = 'wait:' + ph + game.round; if (key !== screenKey) { screenKey = key; renderWait(); } return; }
   if (key === screenKey) { patch(); return; }
   if (screenKey.split(':')[0] !== key.split(':')[0] || screenKey.split(':')[1] !== key.split(':')[1]) window.scrollTo(0, 0);
@@ -342,8 +342,11 @@ function renderLobby() {
   const takenBy = {}; pl.forEach(p => { if (p.ink) takenBy[p.ink] = p; });
   $('#app').innerHTML = `<div class="row" style="flex-wrap:nowrap;gap:12px">${window.skFig('Sketchy', 56)}<div><h1 class="mk" style="font-size:48px;line-height:1">Sketchy</h1><p style="margin:2px 0 0" class="mute small">One of you is drawing something else. Nobody knows who.</p></div></div>
   <div class="card row" style="justify-content:space-between"><div><div class="mute small">Room code</div><div class="num" style="font-weight:700;font-size:32px;letter-spacing:6px">${esc(code)}</div></div><button class="ghost" data-act="leave">Leave</button></div>
-  <div class="card col"><h2 style="font-size:22px">Pick your ink</h2><div class="inkgrid">${INK_NAMES.map(i => { const t = takenBy[i]; const isMe = t && t.uid === me; return `<button class="inkbtn ${isMe ? 'me' : ''}" data-ink="${i}" ${t && !isMe ? 'disabled' : ''} style="color:${INKS[i]};${isMe ? 'border-color:' + INKS[i] : ''}" aria-label="${i}${t ? ', ' + esc(t.name) : ''}">${window.skFig(i, 50)}<span>${t ? esc(isMe ? 'You' : t.name) : i}</span></button>`; }).join('')}</div>
-  <p class="small mute" style="margin:0">Your pen, your tokens and your name colour all game.</p></div>
+  <div class="card row" style="flex-wrap:nowrap;gap:12px">${window.skFig(mine.ink || 'Charcoal', 56, mine.ch)}<div><div style="font-size:26px;line-height:1;color:${inkOf(me)}">${esc(mine.name || '')}</div><div class="small mute">${esc(window.skChar(mine.ch, mine.ink).name)} · ${esc(mine.ink || '')} ink</div></div></div>
+  <div class="card col"><h2 style="font-size:22px">1. Your ink</h2><div class="inkgrid">${INK_NAMES.map(i => { const t = takenBy[i]; const isMe = t && t.uid === me; return `<button class="inkbtn ${isMe ? 'me' : ''}" data-ink="${i}" ${t && !isMe ? 'disabled' : ''} style="color:${INKS[i]};${isMe ? 'border-color:' + INKS[i] : ''}" aria-label="${i}${t ? ', ' + esc(t.name) : ''}" aria-pressed="${isMe ? 'true' : 'false'}"><span class="sw" style="background:${INKS[i]}"></span><span>${t ? esc(isMe ? 'You' : t.name) : i}</span></button>`; }).join('')}</div>
+  <p class="small mute" style="margin:0">One ink each: it's your pen, your tokens and your name colour all game.</p></div>
+  <div class="card col"><h2 style="font-size:22px">2. Your character</h2><div class="chgrid">${window.SK_CHARS.map(c => { const on = window.skChar(mine.ch, mine.ink).id === c.id; return `<button class="chbtn ${on ? 'on' : ''}" data-ch="${c.id}" aria-pressed="${on}" aria-label="${esc(c.name)}">${window.skHead(mine.ink || 'Charcoal', 46, c.id)}<span>${esc(c.name)}</span></button>`; }).join('')}</div>
+  <p class="small mute" style="margin:0">Shown in your ink. Two players can be the same character.</p></div>
   <div class="card col"><h2 style="font-size:22px">At the table (${pl.length})</h2><div class="who">${pl.map(p => `<span style="border-color:${inkOf(p.uid)}">${avatar(p.uid, 18)}${esc(p.name)}${p.uid === game.host ? ' · host' : ''}${p.bot ? ' · bot' : ''}${!p.bot && p.online === false ? ' · away' : ''}</span>`).join('')}</div></div>
   <div class="card col small"><div class="row" style="justify-content:space-between"><h2 style="font-size:22px">Settings</h2>${host ? '<button class="chip" data-act="settings">Edit</button>' : ''}</div>
   <div>Rounds ${s.rounds > 0 ? s.rounds : 'endless'} · Drawing ${secs(s.draw)} · Discussion ${secs(s.discuss)}</div><div>Framing ${s.pick + s.frame}s${s.erase ? ' (' + s.erase + 's eraser)' : ''} · ${TOKENS} tokens · "Maybe nobody" ${s.nobody || pl.length === 2 ? 'on' : 'off'} · Sketchy ×${s.skMult}</div></div>
@@ -626,16 +629,18 @@ async function joinGame(c, name, create) {
     const ps0 = (await db.ref('players/' + c).get()).val() || {};
     const mine = ps0[me]; const taken = Object.values(ps0).map(p => p && p.ink);
     const ink = mine && mine.ink ? mine.ink : (INK_NAMES.find(i => !taken.includes(i)) || INK_NAMES[0]);
-    await db.ref(`players/${c}/${me}`).set(Object.assign({}, mine || {}, { name: name.slice(0, 14), ink, bot: false, joined: mine ? mine.joined : Date.now(), online: true }));
+    const ch = mine && mine.ch ? mine.ch : (store.get('sketchy_ch') || window.skChar(null, ink).id);
+    await db.ref(`players/${c}/${me}`).set(Object.assign({}, mine || {}, { name: name.slice(0, 14), ink, ch, bot: false, joined: mine ? mine.joined : Date.now(), online: true }));
     watch(c);
   } catch (e) { toast('Could not join: ' + e.message); }
 }
-function addBot() { const n = roster().length; const names = ['Bot Bea', 'Bot Cal', 'Bot Dee', 'Bot Eli', 'Bot Fin', 'Bot Gus', 'Bot Hal']; const uid = 'bot' + Date.now().toString(36); const taken = roster().map(p => p.ink); db.ref(`players/${code}/${uid}`).set({ name: names[n % names.length], ink: INK_NAMES.find(i => !taken.includes(i)) || 'Charcoal', bot: true, joined: Date.now(), online: true }); }
+function addBot() { const n = roster().length; const names = ['Bot Bea', 'Bot Cal', 'Bot Dee', 'Bot Eli', 'Bot Fin', 'Bot Gus', 'Bot Hal']; const uid = 'bot' + Date.now().toString(36); const taken = roster().map(p => p.ink); db.ref(`players/${code}/${uid}`).set({ name: names[n % names.length], ink: INK_NAMES.find(i => !taken.includes(i)) || 'Charcoal', ch: window.SK_CHARS[Math.floor(Math.random() * window.SK_CHARS.length)].id, bot: true, joined: Date.now(), online: true }); }
 function leave() { detach(listeners); detach(roundListeners); roundKey = ''; game = null; code = ''; store.set('sketchy3_code', ''); $('#modal').innerHTML = ''; screenKey = ''; render(); }
 
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-act],[data-slot],[data-rate],[data-award],[data-ink],[data-pick]'); if (!t) return;
+  const t = e.target.closest('[data-act],[data-slot],[data-rate],[data-award],[data-ink],[data-ch],[data-pick]'); if (!t) return;
   if (t.dataset.slot != null) { tapSlot(t.dataset.slot, +t.dataset.i); return; }
+  if (t.dataset.ch) { store.set('sketchy_ch', t.dataset.ch); pWrite(me, { ch: t.dataset.ch }); return; }
   if (t.dataset.ink) { const taken = roster().some(p => p.ink === t.dataset.ink && p.uid !== me); if (!taken) pWrite(me, { ink: t.dataset.ink }); return; }
   if (t.dataset.pick) { if (skSel === t.dataset.pick) confirmPick(skSel); else { skSel = t.dataset.pick; markSel(); } return; }
   if (t.dataset.rate) { ratingSel[game.round] = t.dataset.rate; document.querySelectorAll('[data-rate]').forEach(b => b.classList.toggle('on', b === t)); const c = cur(); db.ref(`ratings/${code}_${game.round}_${me}`).set({ game: code, round: game.round, uid: me, scene: c.si, swap: c.variParts ? c.baseParts[c.swap] + ' → ' + c.variParts[c.swap] : '', v: t.dataset.rate, t: Date.now() }); return; }
