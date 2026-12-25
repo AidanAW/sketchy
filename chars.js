@@ -7,7 +7,7 @@ window.SK_CHARS = [
 "id": "gentleman",
 "name": "Gentleman",
 "ink": "Plum",
-"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"3.9\" fill=\"none\" stroke=\"{c}\" stroke-width=\"2.3\"/><path d=\"M59.2 34.6 Q67.5 39 66.4 48 Q65.4 54 61.5 58\" fill=\"none\" stroke=\"{c}\" stroke-width=\"0.8\"/><path d=\"M50 40.4 Q45.5 39.8 43 42.8 Q47 44.8 50 43.4 Q53 44.8 57 42.8 Q54.5 39.8 50 40.4 Z\" fill=\"{c}\"/><path d=\"M46 43.8 C43.6 45.4 40.2 45.4 39.2 43 C38.4 41 39.8 39.4 41.6 40 C42.9 40.5 42.7 42.2 41.4 42.2\" fill=\"none\" stroke=\"{c}\" stroke-width=\"2.3\" stroke-linecap=\"round\"/><path d=\"M 54 43.8 C 56.4 45.4 59.8 45.4 60.8 43 C 61.6 41 60.2 39.4 58.4 40 C 57.1 40.5 57.3 42.2 58.6 42.2\" fill=\"none\" stroke=\"{c}\" stroke-width=\"2.3\" stroke-linecap=\"round\"/>"
+"acc": "<circle cx=\"44.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"1.8\" fill=\"#24211D\"/><circle cx=\"55.5\" cy=\"33\" r=\"3.9\" fill=\"none\" stroke=\"{c}\" stroke-width=\"2\"/><path d=\"M59.3 32 Q64.8 32.2 66.4 40 Q67.6 50 61.5 58\" fill=\"none\" stroke=\"{c}\" stroke-width=\"0.7\"/><path d=\"M46.8 45.3 Q50 46.7 53.2 45.3\" fill=\"none\" stroke=\"#24211D\" stroke-width=\"1.8\" stroke-linecap=\"round\"/><path d=\"M50 41.6 C46.5 40.2 43 42.6 39.6 41.4 C37.2 40.6 36.8 37.8 38.6 37.2 C39.8 36.8 40.6 38 39.8 38.9\" fill=\"none\" stroke=\"{c}\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M 50 41.6 C 53.5 40.2 57 42.6 60.4 41.4 C 62.8 40.6 63.2 37.8 61.4 37.2 C 60.2 36.8 59.4 38 60.2 38.9\" fill=\"none\" stroke=\"{c}\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
 },
 {
 "id": "pirate",
