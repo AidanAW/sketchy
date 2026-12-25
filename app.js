@@ -3,7 +3,7 @@
 'use strict';
 const INKS = window.SK_INKS, RED = window.SK_RED, INK_NAMES = Object.keys(INKS);
 const TOKENS = 5;
-const DEF = { rounds: 8, draw: 75, discuss: 180, pick: 10, frame: 15, erase: 2, nobody: false, skMult: 1, deck: 'classic' };
+const DEF = { rounds: 8, draw: 75, discuss: 180, pick: 10, frame: 15, erase: 2, nobody: false, skMult: 1, deck: 'mix' };
 const WARMUPS = ['Give the bandit a disguise', 'Give the bandit a hat', 'Give the bandit a pet', 'Give the bandit a getaway vehicle', 'Give the bandit a moustache', 'Draw the bandit\'s loot', 'Give the bandit a hairdo', 'Put the bandit somewhere sunny'];
 const PHASES_ROUND = ['draw', 'frame', 'discuss', 'lockin', 'reveal', 'score'];
 
@@ -38,6 +38,8 @@ const rlabel = () => 'Round ' + rn() + (S().rounds > 0 ? ' of ' + S().rounds : '
 const removed = () => (game && game.removed) || [];
 const isOut = (u, g, pl) => { g = g || game; pl = pl || P(u); if (!g) return false; if ((g.removed || []).includes(u)) return true; const t = (g.removedAt || {})[u]; return !!t && !((pl && pl.joined || 0) > t); };
 const roster = () => Object.values(players).filter(p => p && p.uid && !isOut(p.uid, game, p)).sort((a, b) => (a.joined || 0) - (b.joined || 0));
+const playing = () => roster().filter(p => !p.watch);
+const watchers = () => roster().filter(p => p.watch);
 const P = u => players[u] || { name: u === 'none' ? 'Nobody' : '?', ink: null };
 const nm = u => u === 'none' ? 'Nobody' : P(u).name || '?';
 const inkOf = u => u === 'none' ? '#5E5850' : (INKS[P(u).ink] || '#5E5850');
@@ -45,7 +47,7 @@ const avatar = (u, s) => u === 'none' ? '' : window.skHead(P(u).ink || 'Charcoal
 const nameTag = (u, s) => `<span style="display:inline-flex;align-items:center;gap:3px;color:${inkOf(u)}">${avatar(u, s)}${esc(nm(u))}</span>`;
 const cur = () => (game && game.cur) || {};
 const ps = () => cur().ps || [];
-const live = () => ps().filter(u => !P(u).bot && !isOut(u));
+const live = () => ps().filter(u => !P(u).bot && !isOut(u) && !P(u).watch);
 const optsFor = u => ps().filter(x => x !== u).concat(cur().nob ? ['none'] : []);
 
 // ---------- boot ----------
@@ -114,7 +116,7 @@ const sceneHtml = (parts, hl) => (parts || []).map((t, i) => i === hl ? '<mark>'
 
 // ---------- host flow ----------
 async function startRound() {
-  const ids = roster().map(p => p.uid); const N = ids.length;
+  const ids = playing().map(p => p.uid); const N = ids.length;
   if (N < 2) { toast('Need at least 2 players'); return; }
   const r = (game.round || 0) + 1; const sc = buildScene(ids); const s = S();
   const nob = !!s.nobody || N === 2;
@@ -304,8 +306,11 @@ function render() {
   if (ph === 'draw') key += ':' + (prompt ? 'p' : '');
   if (ph === 'frame') key += ':' + (prompt && prompt.reveal ? 'sk' + (skPick || '') : 'sq');
   if (ph === 'reveal' || ph === 'score') key += ':' + JSON.stringify(cur().bets || {}).length;
-  if (ph === 'lobby' || ph === 'end') key += ':' + JSON.stringify(roster().map(p => [p.uid, p.name, p.ink, p.ch, p.online])) + JSON.stringify(game.settings || {}) + game.host;
-  if (PHASES_ROUND.includes(ph) && !inRound) { key = 'wait:' + ph + game.round; if (key !== screenKey) { screenKey = key; renderWait(); } return; }
+  if (ph === 'lobby' || ph === 'end') key += ':' + JSON.stringify(roster().map(p => [p.uid, p.name, p.ink, p.ch, p.online, !!p.watch])) + JSON.stringify(game.settings || {}) + game.host;
+  if (PHASES_ROUND.includes(ph) && !inRound) {
+    if (P(me).watch && ['reveal', 'score'].includes(ph)) { /* watchers see the normal reveal and score screens */ }
+    else { key = 'wait:' + ph + game.round + (P(me).watch ? ':w' + (ph === 'discuss' || ph === 'lockin' ? Object.keys(drawings).length : '') : ''); if (key !== screenKey) { screenKey = key; renderWait(); } else patch(); return; }
+  }
   if (key === screenKey) { patch(); return; }
   if (screenKey.split(':')[0] !== key.split(':')[0] || screenKey.split(':')[1] !== key.split(':')[1]) window.scrollTo(0, 0);
   screenKey = key;
@@ -327,7 +332,7 @@ function renderHome() {
   $('#app').innerHTML = `<div class="row" style="flex-wrap:nowrap;gap:12px">${window.skFig('Sketchy', 62)}<div><h1 class="mk" style="font-size:54px;line-height:1">Sketchy</h1><p style="margin:4px 0 0" class="mute">One of you is drawing something else. Nobody knows who.</p></div></div>
   <div class="card col"><label for="nm">Your name</label><input type="text" id="nm" maxlength="14" value="${esc(store.get('sketchy_name') || '')}" placeholder="e.g. Aidan" autocomplete="nickname">
   <button class="btn" data-act="create">Start a new game</button></div>
-  <div class="card col"><label for="cd">Or join with a room code</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="cd" maxlength="4" style="text-transform:uppercase;letter-spacing:4px" placeholder="K7QX" autocomplete="off"><button class="ghost" data-act="join">Join</button></div></div>
+  <div class="card col"><label for="cd">Or join with a room code</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="cd" maxlength="4" style="text-transform:uppercase;letter-spacing:4px" placeholder="K7QX" autocomplete="off"><button class="ghost" data-act="join">Join</button></div><button class="ghost" data-act="watchjoin" style="align-self:flex-start">Just watch</button><div class="small mute">Watchers see the drawings and scores but aren't dealt in.</div></div>
   ${howTo()}`;
 }
 let howOpen = false;
@@ -340,20 +345,33 @@ function howTo() {
 <li>A right token scores the number of options minus 1. Wrong tokens on one person cost 1, then 2, then 3… so stack only when you're sure. Held tokens score 0.</li>
 <li>Squares lose 1 per token placed on them. Sketchy loses 1 per token on them, and gains 1 per token placed on a Square.</li></ol></details>`;
 }
-function renderWait() { setBody(false); $('#app').innerHTML = topBar(rlabel()) + `<div class="card"><h2 class="mk" style="font-size:26px">Hang tight</h2><p>A round is under way. You'll be dealt in next round.</p></div>`; }
+function renderWait() {
+  if (P(me).watch) {
+    const ph = game.phase, c = cur(), board = ph === 'discuss' || ph === 'lockin';
+    setBody(board);
+    $('#app').innerHTML = topBar(rlabel()) + `<div class="tbar"><span class="pill">Watching · ${board ? 'Discussion' : ph === 'frame' ? 'Hold your pens' : 'Drawing'}</span><span class="timer" id="timer">–</span></div>
+    ${board ? `<div class="card"><div class="mute small">The real scene</div><div style="font-size:23px;line-height:1.15">${esc(c.baseText || '')}</div></div>
+    <div class="gal">${ps().map(u => `<button class="pol" data-act="zoom" data-u="${esc(u)}" aria-label="Enlarge ${esc(nm(u))}'s drawing"><canvas data-th="${esc(u)}" width="240" height="320"></canvas><div style="color:${inkOf(u)};font-size:16px">${esc(nm(u))}</div></button>`).join('')}</div>
+    <div class="card col" style="gap:4px"><span class="small mute">Locked in:</span><div class="who" id="who" data-kind="bet"></div></div>`
+    : `<div class="card col"><p style="margin:0">Players are ${ph === 'frame' ? 'warming up while Sketchy gets ready' : 'drawing'}. You'll see the drawings when discussion starts.</p>${ph === 'draw' ? '<span class="small mute">Done drawing:</span><div class="who" id="who" data-kind="draw"></div>' : ''}</div>`}
+    <div class="row"><button class="ghost" data-act="play">Deal me in next round</button></div>`;
+    if (board) paintAll(); return;
+  }
+  setBody(false); $('#app').innerHTML = topBar(rlabel()) + `<div class="card"><h2 class="mk" style="font-size:26px">Hang tight</h2><p>A round is under way. You'll be dealt in next round.</p></div>`; }
 
 function renderLobby() {
-  setBody(false); const pl = roster(); const s = S(); const host = isHost();
+  setBody(false); const pl = playing(); const wa = watchers(); const s = S(); const host = isHost();
   const mine = players[me] || {};
   const takenBy = {}; pl.forEach(p => { if (p.ink) takenBy[p.ink] = p; });
+  const mePick = mine.watch ? `<div class="card col"><h2 style="font-size:22px">You're watching</h2><p class="small" style="margin:0">You'll see everyone's drawings, the reveal and the scores, but you won't be dealt in.</p><button class="btn" data-act="play">Play instead</button></div>` : null;
   $('#app').innerHTML = `<div class="row" style="flex-wrap:nowrap;gap:12px">${window.skFig('Sketchy', 56)}<div><h1 class="mk" style="font-size:48px;line-height:1">Sketchy</h1><p style="margin:2px 0 0" class="mute small">One of you is drawing something else. Nobody knows who.</p></div></div>
   <div class="card row" style="justify-content:space-between"><div><div class="mute small">Room code</div><div class="num" style="font-weight:700;font-size:32px;letter-spacing:6px">${esc(code)}</div></div><button class="ghost" data-act="leave">Leave</button></div>
-  <div class="card row" style="flex-wrap:nowrap;gap:12px">${window.skFig(mine.ink || 'Charcoal', 56, mine.ch)}<div><div style="font-size:26px;line-height:1;color:${inkOf(me)}">${esc(mine.name || '')}</div><div class="small mute">${esc(window.skChar(mine.ch, mine.ink).name)} · ${esc(mine.ink || '')} ink</div></div></div>
+  ${mePick || `<div class="card row" style="flex-wrap:nowrap;gap:12px">${window.skFig(mine.ink || 'Charcoal', 56, mine.ch)}<div><div style="font-size:26px;line-height:1;color:${inkOf(me)}">${esc(mine.name || '')}</div><div class="small mute">${esc(window.skChar(mine.ch, mine.ink).name)} · ${esc(mine.ink || '')} ink</div></div></div>
   <div class="card col"><h2 style="font-size:22px">1. Your ink</h2><div class="inkgrid">${INK_NAMES.map(i => { const t = takenBy[i]; const isMe = t && t.uid === me; return `<button class="inkbtn ${isMe ? 'me' : ''}" data-ink="${i}" ${t && !isMe ? 'disabled' : ''} style="color:${INKS[i]};${isMe ? 'border-color:' + INKS[i] : ''}" aria-label="${i}${t ? ', ' + esc(t.name) : ''}" aria-pressed="${isMe ? 'true' : 'false'}"><span class="sw" style="background:${INKS[i]}"></span><span>${t ? esc(isMe ? 'You' : t.name) : i}</span></button>`; }).join('')}</div>
   <p class="small mute" style="margin:0">One ink each: it's your pen, your tokens and your name colour all game.</p></div>
   <div class="card col"><h2 style="font-size:22px">2. Your character</h2><div class="chgrid">${window.SK_CHARS.map(c => { const on = window.skChar(mine.ch, mine.ink).id === c.id; return `<button class="chbtn ${on ? 'on' : ''}" data-ch="${c.id}" aria-pressed="${on}" aria-label="${esc(c.name)}">${window.skHead(mine.ink || 'Charcoal', 46, c.id)}<span>${esc(c.name)}</span></button>`; }).join('')}</div>
-  <p class="small mute" style="margin:0">Shown in your ink. Two players can be the same character.</p></div>
-  <div class="card col"><h2 style="font-size:22px">At the table (${pl.length})</h2><div class="who">${pl.map(p => `<span style="border-color:${inkOf(p.uid)}">${avatar(p.uid, 18)}${esc(p.name)}${p.uid === game.host ? ' · host' : ''}${p.bot ? ' · bot' : ''}${!p.bot && p.online === false ? ' · away' : ''}${host && p.uid !== me ? `<button class="kick" data-act="kick" data-u="${esc(p.uid)}" aria-label="Remove ${esc(p.name)}">✕</button>` : ''}</span>`).join('')}</div>${host && pl.length > 1 ? '<div class="small mute">Tap ✕ to remove someone.</div>' : ''}</div>
+  <p class="small mute" style="margin:0">Shown in your ink. Two players can be the same character.</p><button class="ghost" data-act="watch" style="align-self:flex-start">Just watch instead</button></div>`}
+  <div class="card col"><h2 style="font-size:22px">At the table (${pl.length})</h2><div class="who">${pl.map(p => `<span style="border-color:${inkOf(p.uid)}">${avatar(p.uid, 18)}${esc(p.name)}${p.uid === game.host ? ' · host' : ''}${p.bot ? ' · bot' : ''}${!p.bot && p.online === false ? ' · away' : ''}${host && p.uid !== me ? `<button class="kick" data-act="kick" data-u="${esc(p.uid)}" aria-label="Remove ${esc(p.name)}">✕</button>` : ''}</span>`).join('')}</div>${wa.length ? `<div class="small"><span class="mute">Watching:</span> ${wa.map(p => esc(p.name) + (host && p.uid !== me ? ` <button class="kick" data-act="kick" data-u="${esc(p.uid)}" aria-label="Remove ${esc(p.name)}">✕</button>` : '')).join(', ')}</div>` : ''}${host && (pl.length + wa.length) > 1 ? '<div class="small mute">Tap ✕ to remove someone.</div>' : ''}</div>
   <div class="card col small"><div class="row" style="justify-content:space-between"><h2 style="font-size:22px">Settings</h2>${host ? '<button class="chip" data-act="settings">Edit</button>' : ''}</div>
   <div>Rounds ${s.rounds > 0 ? s.rounds : 'endless'} · ${s.deck === 'new' ? 'New deck (beta) · ' : s.deck === 'mix' ? 'Mixed decks · ' : ''} Drawing ${secs(s.draw)} · Discussion ${secs(s.discuss)}</div><div>Framing ${s.pick + s.frame}s${s.erase ? ' (' + s.erase + 's eraser)' : ''} · ${TOKENS} tokens · "Maybe nobody" ${s.nobody || pl.length === 2 ? 'on' : 'off'} · Sketchy ×${s.skMult}</div></div>
   ${host ? `<div class="row"><button class="ghost" data-act="bot">+ Add a bot (testing)</button></div><button class="btn" data-act="next" ${pl.length < 2 ? 'disabled' : ''}>Start game</button>` : '<div class="card">Waiting for the host to start…</div>'}
@@ -557,7 +575,7 @@ function awards() {
 }
 let warmCache = null;
 function renderEnd() {
-  setBody(true); const totals = game.totals || {}; const ids = roster().map(p => p.uid).sort((a, b) => (totals[b] || 0) - (totals[a] || 0));
+  setBody(true); const totals = game.totals || {}; const ids = roster().filter(p => !p.watch || totals[p.uid] != null).map(p => p.uid).sort((a, b) => (totals[b] || 0) - (totals[a] || 0));
   const A = awards(); window._aw = A;
   const tv = ids.map(u => totals[u] || 0), lo = Math.min(...tv, 0), hi = Math.max(...tv, 1);
   const card = (x, i, ig) => { const [t, d, r] = x; if (!r) return ''; return `<button class="award ${ig ? 'ig' : ''}" data-award="${ig ? 'b' : 'g'}${i}"><div class="mk" style="font-size:16px">${t}</div><div style="font-size:18px;color:${inkOf(r.u)}">${esc(nm(r.u))}</div><div class="small mute">${esc(d)} · ${esc(r.val)}</div></button>`; };
@@ -581,7 +599,7 @@ function renderEnd() {
 
 // ---------- modals ----------
 function modal(html) { $('#modal').innerHTML = `<div class="modalbg" data-act="close"><div class="modal" role="dialog" aria-modal="true">${html}<button class="ghost" data-act="close">Close</button></div></div>`; }
-function scoresModal() { const t = game.totals || {}; const ids = roster().map(p => p.uid).sort((a, b) => (t[b] || 0) - (t[a] || 0)); modal(`<h2 class="mk" style="font-size:24px">Scores</h2><table class="t"><tbody>${ids.map((u, i) => `<tr><th scope="row">${i + 1}. ${nameTag(u, 20)}</th><td style="font-weight:700">${Math.round(t[u] || 0)}</td></tr>`).join('')}</tbody></table>`); }
+function scoresModal() { const t = game.totals || {}; const ids = roster().filter(p => !p.watch || t[p.uid] != null).map(p => p.uid).sort((a, b) => (t[b] || 0) - (t[a] || 0)); modal(`<h2 class="mk" style="font-size:24px">Scores</h2><table class="t"><tbody>${ids.map((u, i) => `<tr><th scope="row">${i + 1}. ${nameTag(u, 20)}</th><td style="font-weight:700">${Math.round(t[u] || 0)}</td></tr>`).join('')}</tbody></table>`); }
 function settingsModal() {
   const s = S(); const inGame = !['lobby', 'end'].includes(game.phase);
   modal(`<h2 class="mk" style="font-size:24px">Host settings</h2>
@@ -596,7 +614,7 @@ function settingsModal() {
   <label class="row small"><input type="checkbox" id="s_nobody" ${s.nobody ? 'checked' : ''} style="width:22px;height:22px"> "Maybe nobody is Sketchy" (always on with 2 players)</label>
   <button class="btn" data-act="savesettings">Save</button>
   ${inGame ? '<button class="btn" data-act="endnow">End game now: go to results</button><button class="ghost" data-act="tolobby">Abandon game, back to lobby</button>' : ''}
-  <h3 style="font-size:20px">Players</h3>${roster().map(p => `<div class="row" style="justify-content:space-between">${nameTag(p.uid, 20)}${p.uid !== me ? `<button class="chip" data-act="remove" data-u="${esc(p.uid)}">Remove</button>` : ''}</div>`).join('')}
+  <h3 style="font-size:20px">Players</h3>${roster().map(p => `<div class="row" style="justify-content:space-between">${nameTag(p.uid, 20)}<span class="row" style="gap:4px">${p.watch ? '<span class="small mute">watching</span>' : `<button class="chip" data-act="watch" data-u="${esc(p.uid)}">Make watcher</button>`}${p.uid !== me ? `<button class="chip" data-act="remove" data-u="${esc(p.uid)}">Remove</button>` : ''}</span></div>`).join('')}
   ${game.phase === 'lobby' ? '<button class="ghost" data-act="bot">+ Add a bot</button>' : ''}
   <h3 style="font-size:20px">Playtest data</h3><p class="small mute" style="margin:0">Each finished round is saved under room code ${esc(code)}, so Claude can read it directly. If that doesn't work, copy it here and paste it into the chat.</p>
   <button class="ghost" data-act="copydata">Copy this game's playtest data</button>`);
@@ -626,7 +644,7 @@ async function copyData() {
 }
 // ---------- actions ----------
 function newCode() { const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 4; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
-async function joinGame(c, name, create) {
+async function joinGame(c, name, create, asWatcher) {
   if (!name) { toast('Enter your name first'); return; }
   store.set('sketchy_name', name);
   c = (c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -636,10 +654,10 @@ async function joinGame(c, name, create) {
     else { const s = await db.ref('games/' + c).get(); if (!s.exists()) { toast('No game with code ' + c); return; } gv = s.val(); }
     const ps0 = (await db.ref('players/' + c).get()).val() || {};
     const mine = ps0[me]; const wasOut = !!(mine && gv && isOut(me, gv, mine));
-    const taken = Object.entries(ps0).filter(([u, p]) => p && u !== me && !(gv && isOut(u, gv, p))).map(([u, p]) => p.ink);
+    const taken = Object.entries(ps0).filter(([u, p]) => p && u !== me && !p.watch && !(gv && isOut(u, gv, p))).map(([u, p]) => p.ink);
     const ink = mine && mine.ink && !taken.includes(mine.ink) ? mine.ink : (INK_NAMES.find(i => !taken.includes(i)) || INK_NAMES[0]);
     const ch = mine && mine.ch ? mine.ch : (store.get('sketchy_ch') || window.skChar(null, ink).id);
-    await db.ref(`players/${c}/${me}`).set(Object.assign({}, mine || {}, { name: name.slice(0, 14), ink, ch, bot: false, joined: mine && !wasOut ? mine.joined : now(), online: true }));
+    await db.ref(`players/${c}/${me}`).set(Object.assign({}, mine || {}, { name: name.slice(0, 14), ink, ch, bot: false, joined: mine && !wasOut ? mine.joined : now(), online: true, watch: !!asWatcher }));
     watch(c);
   } catch (e) { toast('Could not join: ' + e.message); }
 }
@@ -658,6 +676,9 @@ document.addEventListener('click', e => {
   if (a === 'close') { if (e.target === t || t.tagName === 'BUTTON') $('#modal').innerHTML = ''; return; }
   if (a === 'create') joinGame('', ($('#nm').value || '').trim(), true);
   else if (a === 'join') joinGame(($('#cd').value || '').trim(), ($('#nm').value || '').trim(), false);
+  else if (a === 'watchjoin') joinGame(($('#cd').value || '').trim(), ($('#nm').value || '').trim(), false, true);
+  else if (a === 'watch') { pWrite(t.dataset.u || me, { watch: true }); }
+  else if (a === 'play') { const taken = playing().map(p => p.ink); const mine = players[me] || {}; pWrite(me, { watch: false, ink: mine.ink && !taken.includes(mine.ink) ? mine.ink : (INK_NAMES.find(i => !taken.includes(i)) || mine.ink) }); }
   else if (a === 'leave') leave();
   else if (a === 'next' && isHost()) nextPhase();
   else if (a === 'add30' && isHost()) gWrite({ deadline: Math.max(game.deadline, now()) + 30000 });
