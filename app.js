@@ -20,7 +20,26 @@ firebase.initializeApp(window.SKETCHY_FIREBASE);
 const db = firebase.database();
 let me = null, offset = 0;
 const now = () => Date.now() + offset;
-db.ref('.info/serverTimeOffset').on('value', s => { offset = s.val() || 0; });
+db.ref('.info/serverTimeOffset').on('value', s => { if (!clockSamples.length) offset = s.val() || 0; else syncClock(); });
+// Firebase's own offset is measured once, at connection, and ignores the trip time (bad on a VPN).
+// So each phone also times a round trip to the server, and trusts the fastest recent one.
+let clockSamples = [], clockBusy = false, clockAt = 0;
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('no reply from the server')), ms))]);
+async function syncClock() {
+  if (clockBusy || !me || !code) return; clockBusy = true; clockAt = Date.now();
+  try {
+    const ref = db.ref(`bets/${code}/clock/${me}`); // own slot only: nobody listens to it
+    for (let i = 0; i < 3; i++) {
+      const a = Date.now(); await withTimeout(ref.set(firebase.database.ServerValue.TIMESTAMP), 4000); const b = Date.now();
+      const v = (await withTimeout(ref.get(), 4000)).val();
+      if (typeof v === 'number' && b >= a) clockSamples.push({ at: b, rtt: b - a, off: v - (a + b) / 2 });
+    }
+    clockSamples = clockSamples.filter(x => Date.now() - x.at < 120000);
+    if (clockSamples.length) offset = clockSamples.reduce((m, x) => x.rtt < m.rtt ? x : m).off;
+  } catch (e) { /* keep the last good offset */ }
+  clockBusy = false;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { clockSamples = []; syncClock(); } });
 
 // ---------- state ----------
 let code = store.get('sketchy3_code') || '';
@@ -63,6 +82,7 @@ function on(list, path, fn) { const ref = db.ref(path); const cb = s => fn(s.val
 
 function watch(c) {
   code = c; store.set('sketchy3_code', c);
+  clockSamples = []; syncClock();
   detach(listeners); detach(roundListeners); roundKey = '';
   on(listeners, 'games/' + c, v => {
     if (!v) { game = null; code = ''; store.set('sketchy3_code', ''); render(); return; }
@@ -122,16 +142,24 @@ async function startRound() {
   const nob = !!s.nobody || N === 2;
   let sk = ids[Math.floor(Math.random() * N)];
   if (nob && Math.random() < 1 / (N + 1)) sk = null;
-  await db.ref('secrets/' + code).set(clean({ host: me, r, sk, base: sc.base, vari: sc.vari, swap: sc.swap, si: sc.si }));
+  secretMem = null; await db.ref('secrets/' + code).set(clean({ host: me, r, sk, base: sc.base, vari: sc.vari, swap: sc.swap, si: sc.si }));
+  secretMem = { code, host: me, r, sk, base: sc.base, vari: sc.vari, swap: sc.swap, si: sc.si };
   const pr = {};
   ids.forEach(u => { if (!P(u).bot) pr[`prompts/${code}/${r}/${u}`] = { text: (u === sk ? sc.vari : sc.base).join(''), warm: WARMUPS[(r - 1) % WARMUPS.length] }; });
   await db.ref().update(pr);
   await gWrite({ phase: 'draw', round: r, cur: { n: rn() + 1, ps: ids, nob }, deadline: now() + s.draw * 1000 });
   ids.filter(u => P(u).bot).forEach(u => { db.ref(`drawings/${code}/${r}/${u}`).set(botDrawing()); pWrite(u, { done: r }); });
 }
+let secretMem = null;
+async function getSecret() {
+  if (secretMem && secretMem.code === code && secretMem.r === game.round) return secretMem;
+  const v = (await withTimeout(db.ref('secrets/' + code).get(), 6000)).val();
+  if (!v || v.r !== game.round) throw new Error('could not load this round. Try again.');
+  return v;
+}
 async function startFrame() {
   const s = S(), r = game.round;
-  const sec = (await db.ref('secrets/' + code).get()).val() || {};
+  const sec = await getSecret();
   await gWrite({ phase: 'frame', deadline: now() + (s.pick + s.frame) * 1000, pickEnd: now() + s.pick * 1000 });
   if (sec.sk) {
     if (P(sec.sk).bot) {
@@ -145,7 +173,7 @@ async function startFrame() {
 }
 async function startDiscuss() {
   const s = S(), r = game.round;
-  const sec = (await db.ref('secrets/' + code).get()).val() || {};
+  const sec = await getSecret();
   await gWrite({ phase: 'discuss', deadline: now() + s.discuss * 1000, cur: Object.assign({}, cur(), { baseText: (sec.base || []).join('') }) });
   ps().filter(u => P(u).bot).forEach(u => {
     const o = optsFor(u); const t = {}; let left = TOKENS;
@@ -155,24 +183,42 @@ async function startDiscuss() {
 }
 function startLockin() { gWrite({ phase: 'lockin', deadline: now() + 10000 }); }
 async function doReveal() {
-  const r = game.round;
-  await gWrite({ phase: 'reveal', deadline: 0 });
-  const B = {};
-  for (const u of ps()) {
-    let v = null; try { v = (await db.ref(`bets/${code}/${r}/${u}`).get()).val(); } catch (e) {}
-    B[u] = normTokens(v && v.t, optsFor(u));
+  await withTimeout(gWrite({ phase: 'reveal', deadline: 0, cur: Object.assign({}, cur(), { bets: null, got: false, miss: null }) }), 5000).catch(() => {});
+  await collectBets();
+}
+// Read everyone's tokens. Failed reads are retried, then reported, never silently scored as "held".
+// It always finishes (about 15 s at worst) and the host can skip the wait, so a round can't get stuck.
+let skipCollect = false;
+async function collectBets() {
+  skipCollect = false; const r = game.round, t0 = Date.now(); const B = Object.assign({}, cur().bets || {});
+  let need = (cur().miss || ps()).slice(), tries = 0, err = '';
+  const readOne = async u => {
+    try {
+      const v = (await withTimeout(db.ref(`bets/${code}/${r}/${u}`).get(), 4000)).val();
+      if (!v && !P(u).bot && P(u).lockedR === r) { err = 'locked in but nothing saved'; return u; }
+      B[u] = normTokens(v && v.t, optsFor(u)); return null;
+    } catch (e) { err = String(e && e.message || e).slice(0, 80); return u; }
+  };
+  while (need.length && tries < 3 && !skipCollect) {
+    if (tries) await new Promise(f => setTimeout(f, 700));
+    tries++;
+    const all = Promise.all(need.map(readOne));
+    const skip = new Promise(f => { const i = setInterval(() => { if (skipCollect) { clearInterval(i); f(null); } }, 100); all.then(() => clearInterval(i)); });
+    need = (await Promise.race([all, skip]) || need.map(u => B[u] ? null : u)).filter(Boolean);
   }
-  await gWrite({ cur: Object.assign({}, cur(), { bets: B }) });
+  if (!game || game.round !== r || game.phase !== 'reveal') return;
+  const fast = clockSamples.length ? Math.min(...clockSamples.map(x => x.rtt)) : null;
+  await withTimeout(gWrite({ cur: Object.assign({}, cur(), { bets: B, got: true, miss: need.length ? need : null, col: { tries, ms: Date.now() - t0, rtt: fast, err: err || null } }) }), 5000).catch(() => {});
 }
 async function doScore() {
-  const sec = (await db.ref('secrets/' + code).get()).val() || {};
+  const sec = await getSecret();
   const c = cur(); const res = score(c.ps, sec.sk || null, c.nob, c.bets || {});
   await gWrite({ phase: 'score', cur: Object.assign({}, c, { sk: sec.sk || null, baseParts: sec.base, variParts: sec.vari, swap: sec.swap, si: sec.si, res, frameTarget: frame && frame.target || null }) });
 }
 async function nextRound() {
   const c = cur(); const totals = Object.assign({}, game.totals || {});
   Object.entries(c.res.round).forEach(([u, v]) => totals[u] = (totals[u] || 0) + v);
-  const rec = { n: c.n, round: game.round, ps: c.ps, nob: !!c.nob, sk: c.sk || null, bets: c.bets, res: c.res, base: c.baseParts, vari: c.variParts, swap: c.swap, si: c.si, frameTarget: c.frameTarget || null };
+  const rec = { n: c.n, round: game.round, ps: c.ps, nob: !!c.nob, sk: c.sk || null, bets: c.bets, res: c.res, base: c.baseParts, vari: c.variParts, swap: c.swap, si: c.si, frameTarget: c.frameTarget || null, miss: c.miss || null, col: c.col || null };
   const hist = (game.hist || []).concat([rec]);
   if (S().rounds > 0 && c.n >= S().rounds) { await gWrite({ totals, hist, phase: 'end', deadline: 0 }); archive(); }
   else { game.totals = totals; game.hist = hist; archive(); await startRound(); }
@@ -186,6 +232,8 @@ function archive() { db.ref('archive/' + code + '_' + (game.r0 || 0)).set(archiv
 async function hostStep(fn) { if (hostBusy) return; hostBusy = true; try { await fn(); } catch (e) { toast('Error: ' + e.message); } hostBusy = false; }
 function nextPhase() {
   const ph = game.phase;
+  if (ph === 'reveal' && hostBusy) { skipCollect = true; return; }
+  if (hostBusy) { toast('Still saving. Check your connection if this lasts.'); return; }
   hostStep(async () => {
     if (ph === 'lobby' || ph === 'end') await startRound();
     else if (ph === 'draw') await startFrame();
@@ -198,9 +246,15 @@ function nextPhase() {
 }
 const allLocked = () => live().length > 0 && live().every(u => players[u] && players[u].lockedR === game.round);
 function tick() {
+  if (game && game.deadline && Date.now() - clockAt > 20000) syncClock();
   if (game && game.deadline) {
     const el = $('#timer');
-    if (el) { const end = el.dataset.until === 'pick' ? game.pickEnd : game.deadline; const s = Math.max(0, Math.ceil((end - now()) / 1000)); el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); el.classList.toggle('low', s <= (el.dataset.until === 'pick' ? 3 : 10)); }
+    if (el) {
+      const u = el.dataset.until, end = u === 'pick' ? game.pickEnd : game.deadline, ms = Math.max(0, end - now()), s = Math.ceil(ms / 1000);
+      el.textContent = u ? s + 's' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+      el.classList.toggle('low', s <= (u === 'pick' ? 3 : u ? 5 : 10));
+      const f = $('#stagefill'); if (f) f.style.width = Math.min(100, ms / (u === 'pick' ? S().pick * 1000 : doodleMs) * 100) + '%';
+    }
     const ex = $('#extra'); if (ex && game.pickEnd) ex.textContent = S().frame + Math.max(0, Math.ceil((game.pickEnd - now()) / 1000));
     if (game.phase === 'frame' && prompt && prompt.reveal && !skPick && game.pickEnd && now() > game.pickEnd) { const o = ps().filter(u => u !== me); confirmPick(skSel && o.includes(skSel) ? skSel : o[Math.floor(Math.random() * o.length)]); }
   }
@@ -214,6 +268,7 @@ function tick() {
     else if (t > game.deadline || (live().length && n > live().length / 2)) { hostBusy = true; startLockin(); setTimeout(() => hostBusy = false, 500); }
   }
   else if (ph === 'lockin') { if (t > game.deadline + 1500 || allLocked()) hostStep(doReveal); }
+  else if (ph === 'reveal') { if (!cur().got && !cur().bets) hostStep(collectBets); } // e.g. the host's page reloaded mid-collection
 }
 
 // ---------- scoring ----------
@@ -281,7 +336,7 @@ function setupPad(cv, getLayers, onStroke, opts) {
   const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 600, (e.clientY - r.top) / r.height * 800]; };
   let t0 = 0; const spent = () => curS && curS.c === 1 && opts.budget ? Date.now() - t0 : 0;
   cv.addEventListener('pointerdown', e => { e.preventDefault(); if (opts.locked && opts.locked()) return; cv.setPointerCapture(e.pointerId); const [x, y] = pos(e); curS = { c: opts.eraser ? opts.eraser() : 0, pts: [x, y] }; t0 = Date.now(); redraw(); });
-  cv.addEventListener('pointermove', e => { if (!curS) return; const [x, y] = pos(e); const n = curS.pts.length; if (Math.hypot(x - curS.pts[n - 2], y - curS.pts[n - 1]) < 3) return; curS.pts.push(x, y); redraw(); if (opts.budget) { opts.budget(spent(), false); if (spent() >= opts.budget(0, null)) end(); } });
+  cv.addEventListener('pointermove', e => { if (!curS) return; const [x, y] = pos(e); const n = curS.pts.length; if (Math.hypot(x - curS.pts[n - 2], y - curS.pts[n - 1]) < 3) return; curS.pts.push(x, y); redraw(); if (opts.budget) { opts.budget(spent(), false); if (curS.c === 1 && spent() >= opts.budget(0, null)) end(); } });
   const end = () => { if (!curS) return; const used = spent(); const s = curS; curS = null; if (opts.budget && used) opts.budget(used, true); onStroke(s); redraw(); };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   cv._redraw = redraw; redraw();
@@ -305,7 +360,7 @@ function render() {
   if (ph === 'discuss' || ph === 'lockin') key = 'bet:' + game.round;
   if (ph === 'draw') key += ':' + (prompt ? 'p' : '');
   if (ph === 'frame') key += ':' + (prompt && prompt.reveal ? 'sk' + (skPick || '') : 'sq');
-  if (ph === 'reveal' || ph === 'score') key += ':' + JSON.stringify(cur().bets || {}).length;
+  if (ph === 'reveal' || ph === 'score') key += ':' + JSON.stringify(cur().bets || {}).length + (cur().got ? 'g' : '') + (cur().miss || []).length + (cur().col || {}).ms;
   if (ph === 'lobby' || ph === 'end') key += ':' + JSON.stringify(roster().map(p => [p.uid, p.name, p.ink, p.ch, p.online, !!p.watch])) + JSON.stringify(game.settings || {}) + game.host;
   if (PHASES_ROUND.includes(ph) && !inRound) {
     if (P(me).watch && ['reveal', 'score'].includes(ph)) { /* watchers see the normal reveal and score screens */ }
@@ -408,11 +463,11 @@ function renderFrame() {
     const real = rv.realParts ? sceneHtml(rv.realParts, rv.swap) : esc(rv.real);
     const mine = rv.mineParts ? sceneHtml(rv.mineParts, rv.swap) : esc(rv.mine);
     if (!skPick) {
-      $('#app').innerHTML = `<div class="tbar"><span class="pill" style="background:var(--red)">Pick a Doodle</span><span class="row" style="gap:4px"><span class="small mute">Pick in</span><span class="timer" id="timer" data-until="pick">–</span></span></div>
+      $('#app').innerHTML = stageBar(1) + `
       <div class="skbanner">${window.skFig('Sketchy', 46)}<div class="col" style="gap:2px"><div class="mk" style="font-size:30px;line-height:1">You're Sketchy!</div><b>Don't react. Keep a straight face.</b></div></div>
       <div class="card col" style="gap:4px"><div class="small mute">The real scene was</div><div style="font-size:23px;line-height:1.15">${real}</div><div class="small mute">You drew: ${mine}</div></div>
       <div class="card col" style="gap:8px"><h2 class="mk" style="font-size:22px">Who will you Doodle on?</h2>
-      <div class="small">Tap a drawing to choose it, then tap it again or press the button. Pick fast: leftover time becomes drawing time (<b class="num" id="extra">${S().frame + S().pick}</b> s so far).</div>
+      <div class="small">Tap a drawing to choose it, then tap it again or press the button. Pick fast: any picking time you don't use is added to your doodling time.</div>
       <div class="gal3">${others.map(u => `<button class="pol pick" data-pick="${esc(u)}" aria-pressed="false"><canvas data-th="${esc(u)}" width="240" height="320"></canvas><div style="color:${inkOf(u)};font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(nm(u))}</div></button>`).join('')}</div></div>
       <div class="stickybtm"><button class="btn" id="pickbtn" data-act="confirmpick" disabled style="width:100%">Tap a drawing first</button></div>`;
       paintAll(); markSel();
@@ -420,7 +475,8 @@ function renderFrame() {
       const t = skPick; frameStrokes = decode(frame && frame.target === t ? frame.s : '');
       if (eraseRound !== r) { eraseRound = r; eraseLeft = (+S().erase || 0) * 1000; }
       let eraser = false;
-      $('#app').innerHTML = `<div class="tbar"><span class="pill" style="background:var(--red)">Doodling on ${esc(nm(t))}</span><span class="timer" id="timer">–</span></div>
+      doodleMs = Math.max(1000, game.deadline - now());
+      $('#app').innerHTML = stageBar(2) + `
       <div class="small">Real scene: ${real}</div>
       <canvas id="framepad" class="pad" width="600" height="800" aria-label="${esc(nm(t))}'s drawing"></canvas>
       <div class="tools"><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="ico on" data-ftool="pen" aria-label="Pen"><span style="width:26px;height:26px;border-radius:13px;background:${inkOf(t)}"></span></button>
@@ -446,6 +502,14 @@ function renderFrame() {
   }
 }
 
+// Sketchy's two timed stages, side by side: the live one is big and red with a draining bar.
+let doodleMs = 0;
+function stageBar(on) {
+  const box = (n, label, body, state) => `<div class="stage ${state}"><div class="stlabel">${state === 'done' ? '✓' : n + '.'} ${label}</div>${body}${state === 'now' ? '<div class="stbar"><i id="stagefill"></i></div>' : ''}</div>`;
+  return `<div class="stages">${on === 1
+    ? box(1, 'Pick a victim', '<div class="sttime"><span id="timer" data-until="pick">–</span></div>', 'now') + box(2, 'Doodle', `<div class="sttime"><span id="extra">${S().frame + S().pick}</span>s</div>`, 'next')
+    : box(1, 'Pick', `<div class="stname" style="color:${inkOf(skPick)}">${esc(nm(skPick))}</div>`, 'done') + box(2, 'Doodle', '<div class="sttime"><span id="timer" data-until="doodle">–</span></div>', 'now')}</div>`;
+}
 function markSel() {
   document.querySelectorAll('[data-pick]').forEach(b => { const on = b.dataset.pick === skSel; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
   const b = $('#pickbtn'); if (b) { b.disabled = !skSel; b.textContent = skSel ? 'Doodle on ' + nm(skSel) : 'Tap a drawing first'; }
@@ -483,8 +547,11 @@ function syncTokens() {
   $('#preview').innerHTML = withT.length ? withT.map(o => line('If it\'s ' + esc(nm(o)), o)).join('') + (without.length ? line(without.length === 1 ? 'If it\'s ' + esc(nm(without[0])) : 'If it\'s anyone else', without[0]) : '') : '<div><span>No tokens placed: you score 0 whoever it is.</span></div>';
   const lb = $('#lockbtn'); if (lb) { lb.textContent = game.phase === 'reveal' ? 'Locked' : lk ? 'Locked in ✓ (tap to unlock)' : 'Lock in my tokens'; }
 }
-let betT = null;
-function saveTokens() { clearTimeout(betT); betT = setTimeout(() => db.ref(`bets/${code}/${game.round}/${me}`).set({ t: tokens }).catch(e => toast('Save failed: ' + e.message)), 250); }
+let betT = null, resentR = -1;
+const betRec = () => ({ t: tokens, n: Object.values(tokens).reduce((a, b) => a + b, 0) });
+// When the reveal starts, each phone sends its tokens once more, in case an earlier save was lost.
+function resendBets() { if (betRound !== game.round || resentR === game.round || !ps().includes(me)) return; resentR = game.round; clearTimeout(betT); if (betRec().n || amLocked()) db.ref(`bets/${code}/${game.round}/${me}`).set(betRec()).catch(() => {}); }
+function saveTokens() { clearTimeout(betT); betT = setTimeout(() => db.ref(`bets/${code}/${game.round}/${me}`).set(betRec()).catch(e => toast('Save failed: ' + e.message)), 250); }
 function tapSlot(o, i) {
   if (amLocked()) { toast('Unlock first to change your tokens'); return; }
   const n = tokens[o] || 0; const placed = Object.values(tokens).reduce((a, b) => a + b, 0);
@@ -512,13 +579,14 @@ function matrix(revealed) {
 }
 function strip(red) { const ft = red ? cur().frameTarget : null; return `<div class="strip">${ps().map(u => `<button class="pol ${ft === u ? 'red' : ''}" data-act="zoom" data-u="${esc(u)}" data-red="${ft === u ? 1 : 0}" aria-label="Enlarge ${esc(nm(u))}'s drawing"><canvas data-th="${esc(u)}" data-red="${ft === u ? 1 : 0}" width="180" height="240"></canvas><div style="color:${inkOf(u)};font-size:14px">${esc(nm(u))}${red && u === cur().sk ? ' ★' : ''}</div></button>`).join('')}</div><div class="white small" style="margin-top:-8px">Swipe for more · tap to enlarge</div>`; }
 function renderReveal() {
-  setBody(true); const c = cur();
+  setBody(true); const c = cur(); resendBets(); const ready = c.got || c.bets; const miss = (c.miss || []).map(nm).join(', ');
   $('#app').innerHTML = topBar(rlabel() + ' · Accusations') + `
   <div class="card"><div class="mute small">The real scene</div><div style="font-size:22px">${esc(c.baseText || '')}</div></div>
   ${strip(false)}
-  <div class="card">${c.bets ? matrix(false) : '<p>Collecting tokens…</p>'}</div>
+  <div class="card">${ready ? matrix(false) : '<p>Collecting tokens…</p>'}</div>
   <div class="banner">Everyone's tokens, Sketchy's included. Any protests?</div>
-  ${isHost() ? '<button class="btn" data-act="next">Reveal Sketchy</button>' : '<div class="banner">Waiting for the host to reveal Sketchy…</div>'}`;
+  ${ready && miss ? `<div class="card col" style="border:2px solid var(--red)"><div>Couldn't collect tokens from <b>${esc(miss)}</b>. ${isHost() ? 'Try again, or carry on and count them as holding.' : 'The host can try again or carry on.'}</div>${isHost() ? '<button class="ghost" data-act="recollect">Try again</button>' : ''}</div>` : ''}
+  ${isHost() ? `<button class="btn" data-act="next">${!ready ? 'Skip waiting' : miss ? 'Reveal anyway' : 'Reveal Sketchy'}</button>` : '<div class="banner">Waiting for the host to reveal Sketchy…</div>'}`;
   paintAll();
 }
 function renderScore() {
@@ -573,7 +641,8 @@ function awards() {
     ['Fence-sitter', 'Most tokens held', pick(s => s.held || null, -1, x => x + ' tokens')],
     ['Doodle Magnet', 'Got Doodled the most', pick(s => s.doodled || null, -1, x => x + ' time' + (x > 1 ? 's' : ''))]] };
 }
-let warmCache = null;
+let warmOpen = false;
+document.addEventListener('toggle', e => { if (e.target && e.target.id === 'warmups') { warmOpen = e.target.open; if (warmOpen) loadWarmups(); } }, true);
 function renderEnd() {
   setBody(true); const totals = game.totals || {}; const ids = roster().filter(p => !p.watch || totals[p.uid] != null).map(p => p.uid).sort((a, b) => (totals[b] || 0) - (totals[a] || 0));
   const A = awards(); window._aw = A;
@@ -586,8 +655,10 @@ function renderEnd() {
   <h2 class="mk white" style="font-size:24px">Ig-Nobel citations</h2><div class="gal">${A.bad.map((x, i) => card(x, i, true)).join('')}</div>
   <p class="small white" style="margin:0">Tap a card to compare everyone.</p>
   <div class="card"><div>Times dealt Sketchy</div><div class="row num small" style="font-weight:600">${ids.map(u => `<span style="color:${inkOf(u)}">${esc(nm(u))} ${A.st[u] ? A.st[u].sk : 0}</span>`).join('')}</div></div>
-  <div class="card col"><h2 class="mk" style="font-size:22px">The bandit's many disguises</h2><div id="warmgal" class="gal"><p class="small mute">Loading warm-up sketches…</p></div></div>
+  <details class="card" id="warmups" ${warmOpen ? 'open' : ''}><summary class="mk" style="cursor:pointer;font-size:22px">The bandit's many disguises</summary><div class="small mute" style="margin:4px 0 8px">Everyone's warm-up sketches</div><div id="warmgal" class="gal"><p class="small mute">Loading warm-up sketches…</p></div></details>
   <div class="row" style="flex-wrap:nowrap"><button class="btn" style="flex:1" data-act="again" ${isHost() ? '' : 'disabled'}>Play again</button><button class="ghost" data-act="leave">Leave</button></div>`;
+}
+function loadWarmups() {
   db.ref('warmups/' + code).get().then(s => {
     const v = s.val() || {}; const items = [];
     Object.entries(v).forEach(([r, byU]) => { if (+r <= (game.r0 || 0)) return; Object.entries(byU || {}).forEach(([u, str]) => items.push([u, str])); });
@@ -681,6 +752,7 @@ document.addEventListener('click', e => {
   else if (a === 'play') { const taken = playing().map(p => p.ink); const mine = players[me] || {}; pWrite(me, { watch: false, ink: mine.ink && !taken.includes(mine.ink) ? mine.ink : (INK_NAMES.find(i => !taken.includes(i)) || mine.ink) }); }
   else if (a === 'leave') leave();
   else if (a === 'next' && isHost()) nextPhase();
+  else if (a === 'recollect' && isHost()) { t.textContent = 'Trying…'; hostStep(collectBets); }
   else if (a === 'add30' && isHost()) gWrite({ deadline: Math.max(game.deadline, now()) + 30000 });
   else if (a === 'bot' && isHost()) { addBot(); $('#modal').innerHTML = ''; }
   else if (a === 'kick' && isHost()) { if (confirm('Remove ' + nm(t.dataset.u) + ' from the game?')) gWrite({ removedAt: Object.assign({}, game.removedAt || {}, { [t.dataset.u]: now() }) }); }
@@ -690,7 +762,7 @@ document.addEventListener('click', e => {
   else if (a === 'clearall') { if (!strokes.length || !confirm('Clear your whole drawing?')) return; strokes = []; const cv = $('#pad'); cv && cv._redraw(); saveDrawing(true); }
   else if (a === 'undo') { strokes.pop(); const cv = $('#pad'); cv && cv._redraw(); saveDrawing(); }
   else if (a === 'lockin') { if (game.phase === 'reveal') return;
-    if (!amLocked() && !Object.values(tokens).reduce((x, y) => x + y, 0) && !confirm("You're holding all " + TOKENS + " tokens, so you can't score from guessing this round. Lock in anyway?")) return; clearTimeout(betT); db.ref(`bets/${code}/${game.round}/${me}`).set({ t: tokens }); pWrite(me, { lockedR: amLocked() ? 0 : game.round }); syncTokens(); patch(); }
+    if (!amLocked() && !Object.values(tokens).reduce((x, y) => x + y, 0) && !confirm("You're holding all " + TOKENS + " tokens, so you can't score from guessing this round. Lock in anyway?")) return; clearTimeout(betT); db.ref(`bets/${code}/${game.round}/${me}`).set(betRec()).catch(e => toast('Save failed: ' + e.message)); pWrite(me, { lockedR: amLocked() ? 0 : game.round }); syncTokens(); patch(); }
   else if (a === 'scores') scoresModal();
   else if (a === 'settings') settingsModal();
   else if (a === 'note') noteModal();

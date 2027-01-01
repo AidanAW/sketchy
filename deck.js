@@ -35,7 +35,7 @@ window.SKETCHY_DECK = [
   [["@", "A cat", "A lion", "A tiger"], " chasing ", ["a mouse", "a ball of wool", "a butterfly"]],
   [["@", "A sheep", "A cloud", "A snowman"], " floating above ", ["a field", "a city", "a lake"]],
   [["@", "A unicorn", "A horse", "A reindeer"], " pulling ", ["a sleigh", "a cart", "a carriage"]],
-  [["@", "A dog", "A baby", "A grandpa"], " learning to ride ", ["a bike", "a scooter", "a unicycle"], " in ", ["a park", "a car park", "a corridor"]],
+  [["@", "A dog", "A baby", "A grandpa"], " learning to ride ", ["a bike", "a scooter", "a unicycle", "a Segway"], " in ", ["a park", "a car park", "a corridor"]],
   [["@", "A koala", "A sloth", "A monkey"], " hugging ", ["a tree", "a lamppost", "a flagpole"]],
   [["@", "A tired dad", "A zombie", "A sleepwalker"], " pushing ", ["a pram", "a shopping trolley", "a wheelbarrow"], " up a hill"],
   [["@", "A lumberjack", "A beaver", "A woodpecker"], " chopping down ", ["a tree", "a telephone pole", "a giant mushroom"]],
