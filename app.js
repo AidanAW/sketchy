@@ -20,10 +20,10 @@ firebase.initializeApp(window.SKETCHY_FIREBASE);
 const db = firebase.database();
 let me = null, offset = 0;
 const now = () => Date.now() + offset;
+let clockSamples = [], clockBusy = false, clockAt = 0;
 db.ref('.info/serverTimeOffset').on('value', s => { if (!clockSamples.length) offset = s.val() || 0; else syncClock(); });
 // Firebase's own offset is measured once, at connection, and ignores the trip time (bad on a VPN).
 // So each phone also times a round trip to the server, and trusts the fastest recent one.
-let clockSamples = [], clockBusy = false, clockAt = 0;
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('no reply from the server')), ms))]);
 async function syncClock() {
   if (clockBusy || !me || !code) return; clockBusy = true; clockAt = Date.now();
